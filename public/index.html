@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c2f30">
+<title>Table Runners</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+</head>
+<body data-phase="home">
+<div id="stage">
+  <canvas id="view" aria-label="The dining table, seen in 3D"></canvas>
+  <header id="bar" hidden>
+    <strong id="race-label"></strong>
+    <span class="grow"></span>
+    <button id="mute" class="round" aria-label="Sound on or off"></button>
+    <button id="help" class="round" aria-label="How to play">?</button>
+    <button id="leave" class="round" aria-label="Leave the table">✕</button>
+  </header>
+  <div id="card" aria-live="polite"></div>
+  <p id="call" aria-live="polite"></p>
+  <div id="floaters"></div>
+</div>
+<main id="panel"></main>
+<p id="offline" hidden>Reconnecting…</p>
+<dialog id="rules">
+  <h2>How to play</h2>
+  <p>Four household objects run down the dining table. You bet on them, and you cheat a little. Most coins after three races wins.</p>
+  <ol>
+    <li><b>Take a slip.</b> Everyone takes one in turn. The longer you wait, the worse the slips on a popular racer.</li>
+    <li><b>Sneak in a card.</b> You get three secret cards and slip one into the race deck. Nobody else knows which.</li>
+    <li><b>Take a second slip</b>, in reverse order.</li>
+    <li><b>Watch the race.</b> Cards turn over by themselves and the racers obey. After the deck runs out it is shuffled and used once more, and then dinner is served.</li>
+  </ol>
+  <h3>On the table</h3>
+  <ul>
+    <li>Bump into someone and you shove them along.</li>
+    <li>Off the edge is out. That includes the back edge, for anyone running the wrong way.</li>
+    <li>A toppled racer spends their next card getting up.</li>
+    <li>Gravy topples whoever ends up in it. The cat swats the leader back two squares. The dinner bell moves everyone one square.</li>
+    <li>The race stops when three have finished, when nobody is left, or when dinner is served. Then the rest are placed by distance.</li>
+  </ul>
+  <h3>Thump the table</h3>
+  <p>Once in the whole game, during any race, you can thump the table. Every racer slides one lane to the side you choose.</p>
+  <h3>Coins</h3>
+  <p>Slips pay double in race 2 and triple in race 3. You can never drop below zero.</p>
+  <form method="dialog"><button class="main">Got it</button></form>
+</dialog>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

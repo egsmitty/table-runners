@@ -378,7 +378,7 @@ export const createGame = () => ({ phase: 'lobby', players: [], raceNo: 0, first
 
 export function addPlayer(game, id, name, bot = false) {
   if (game.players.length >= MAX_PLAYERS) return false;
-  game.players.push({ id, name, bot, coins: COINS, thump: true, gadget: null, slips: [], hand: [], planted: null, ready: false, gain: 0, raw: 0, history: [] });
+  game.players.push({ id, name, bot, coins: COINS, thump: true, gadget: null, slips: [], hand: [], planted: null, ready: false, gain: 0, raw: 0, history: [], bets: [] });
   return true;
 }
 
@@ -389,7 +389,7 @@ export function toLobby(game) {
 }
 
 export function start(game) {
-  for (const p of game.players) Object.assign(p, { coins: COINS, thump: true, history: [] });
+  for (const p of game.players) Object.assign(p, { coins: COINS, thump: true, history: [], bets: [] });
   game.raceNo = 0;
   game.best = null;
   game.first = randomInt(game.players.length);
@@ -533,6 +533,7 @@ function afterStep(game) {
     p.coins = Math.max(0, p.coins + p.raw);
     p.gain = p.coins - before;
     p.history.push(p.gain);
+    p.bets.push(...p.slips.map((id) => game.market.find((s) => s.id === id)).map((s) => ({ who: game.cast[s.r], side: s.side, yes: s.yes, risky: s.risky, paid: s.paid }))); // for the trophy cabinet
   }
   // The bet of the evening, for bragging rights.
   for (const s of game.market) if (s.owner !== null && s.paid > (game.best?.paid ?? 0)) game.best = { seat: s.owner, who: game.cast[s.r], side: s.side, yes: s.yes, risky: s.risky, paid: s.paid, raceNo: game.raceNo };
@@ -555,7 +556,7 @@ export function formGuide(deck) {
 }
 
 export function viewFor(game, seat, ctx = {}) {
-  const me = game.players[seat];
+  const me = game.players[seat] ?? {}; // nobody, when it is for a TV
   const playing = game.phase !== 'lobby';
   const { race } = game;
   const order = playing && ranking(race);
@@ -572,4 +573,10 @@ export function viewFor(game, seat, ctx = {}) {
       race: { racers: race.racers, gravy: race.gravy, seq: race.seq, card: race.card, events: race.events, lap: race.cardLap, left: race.deck?.length ?? 0, total: race.all.length, skipped: race.skipped, over: race.over, served: race.served, meddleIn: Math.max(MEDDLE_AT - race.flips, 0) },
     }),
   };
+}
+
+// For a TV that everybody looks at: what all players may know, and nothing that belongs to one of them.
+export function spectatorView(game, ctx) {
+  const { hand, planted, gadget, open, ...shared } = viewFor(game, -1, ctx);
+  return shared;
 }

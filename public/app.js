@@ -1,8 +1,10 @@
-import { createScene, faceOf } from '/scene.js';
+import { createStage, faceOf, swap } from '/stage.js';
 import { CAST, LENGTH, MULT, ranking } from '/shared.js';
-import { muted, play, toggleMute } from '/sound.js';
+import { muted, play, silence, toggleMute } from '/sound.js';
 import { setBoost, setSong } from '/music.js';
+import { createCabinet } from '/cabinet.js';
 import { announce, announcing, hush, lineFor as clipFor, prepare, toggleAnnouncer } from '/voice.js';
+import { createTv, stayAwake, watchTv } from '/tv.js';
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
@@ -197,7 +199,8 @@ function sentence(c, race, racers) {
   }[c.k]();
 }
 
-const scene = await createScene($('view'), {
+// On a phone at a table with a TV this is not a picture but only the story of it: scene.flat.
+const scene = await createStage($('view'), {
   start(number) {
     announce(`race${number}`, 1, 3000);
     caption('');
@@ -309,6 +312,11 @@ const scene = await createScene($('view'), {
   },
 }, cast);
 $('loading').remove();
+if (scene.flat) {
+  document.documentElement.classList.add('pad');
+  silence(); // all the noise comes from the TV
+}
+const isTv = () => state?.me < 0; // this screen has no seat, it only shows
 
 // The standings in the panel: who is where, and who is in trouble.
 const standings = h('ol', { id: 'board', 'aria-label': 'Race standings' });
@@ -327,7 +335,7 @@ function dress() {
 dress();
 function drawBoard() {
   if (!board || !state?.race) return;
-  const backed = state.players[state.me].slips.map(slipOf).map((s) => s?.r);
+  const backed = (state.players[state.me]?.slips ?? []).map(slipOf).map((s) => s?.r);
   const start = board.every((x) => !x.y && !x.out);
   (start ? [0, 1, 2, 3] : ranking({ racers: board })).forEach((i, place) => {
     const x = board[i];
@@ -339,6 +347,13 @@ function drawBoard() {
     el.querySelector('small').textContent = status;
   });
 }
+
+// The trophy cabinet. It only redraws where it has something to show.
+const cabinet = createCabinet({
+  h, socket, faces, flash, play,
+  table: () => state && { phase: state.phase, host: isHost() },
+  redraw: () => (state?.phase === 'lobby' || state?.phase === 'final') && render(),
+});
 
 /* ---------- Getting in ---------- */
 
@@ -361,6 +376,7 @@ function home(text, form = true) {
     socket.emit(event, { name: name.value, token, ...data }, (res) => {
       if (res.error) return (error.textContent = res.error);
       code = res.code;
+      cabinet.started();
       history.pushState(null, '', `/r/${code}`);
     });
   };
@@ -369,17 +385,26 @@ function home(text, form = true) {
     form && !code ? h('p', { className: 'or' }, 'or join a table') : null,
     form && !code ? h('form', { onsubmit: (e) => (e.preventDefault(), enter('join', { code: typed.value })) }, h('div', { className: 'row' }, typed, h('button', {}, 'Join'))) : null,
     !form ? h('button', { className: 'main', onclick: () => (location.href = '/') }, 'Start a new table') : null,
-    error, story(),
+    form && !code ? h('button', { className: 'as-tv', onclick: asTv }, h('b', {}, '📺 Use this screen as the TV'), h('small', {}, 'It shows the race, and everybody bets on their own phone.')) : null,
+    error, form && cabinet.homeButton(), story(),
     h('button', { onclick: () => rules() }, 'How to play'));
 }
+// A table for the big screen: no name and no seat. This click also lets it make sound.
+const asTv = () => socket.emit('create', { tv: true, token }, (res) => {
+  if (res.error) return caption(res.error);
+  code = res.code;
+  localStorage.setItem('tv', code);
+  history.pushState(null, '', `/r/${code}`);
+});
 const story = () => h('ol', { className: 'story' }, [['🤫', 'Sneak a card', 'into the deck. Only you know which.'], ['🎟️', 'Bet twice', 'on the racers, or on how it all goes wrong.'], ['👊', 'Watch and meddle', 'with your gadget, and one mighty thump.'], ['🪙', 'Most coins', 'after three races wins the evening.']].map(([icon, big, small]) => h('li', {}, h('i', {}, icon), h('span', {}, h('b', {}, big), ` ${small}`))));
 const welcome = () => home('Four household objects race down the dinner table. You bet, and you cheat a little. For 2 to 6 people, each on their own screen.');
 
 function arrive() {
   $('offline').hidden = true;
+  cabinet.arrive();
   if (!code) return welcome();
-  socket.emit('visit', { code, token }, ({ status, host }) => {
-    if (status === 'open') home(`${host} saved you a seat.`);
+  socket.emit('visit', { code, token }, ({ status, host, tv }) => {
+    if (status === 'open') home(tv ? 'There is a seat for you. The race is on the TV, and this phone is for your cards and bets.' : `${host} saved you a seat.`);
     if (status === 'missing' && state) return location.reload(); // drop the old race along with the table
     if (status === 'missing') home('This table has been cleared, or the link has a typo.', false);
     if (status === 'full') home('That table is full.', false);
@@ -389,8 +414,10 @@ function arrive() {
 socket.on('disconnect', () => ($('offline').hidden = false));
 let leaving = false;
 socket.on('removed', () => {
+  screen.end();
   if (state?.race) return location.replace('/'); // a race may be halfway through a card
   code = state = board = told = leader = null;
+  cabinet.left();
   hush();
   scene.reset();
   history.replaceState(null, '', '/');
@@ -434,17 +461,21 @@ $('mute').onclick = () => {
   muteIcon();
 };
 muteIcon();
-$('leave').onclick = () => confirm(state?.phase === 'lobby' ? 'Leave this table?' : 'Leave this table? A bot takes over your seat.') && ((leaving = true), socket.emit('leave'));
+$('leave').onclick = () => confirm(isTv() ? 'Stop using this screen as the TV? The race moves to everybody’s phone.' : state?.phase === 'lobby' ? 'Leave this table?' : 'Leave this table? A bot takes over your seat.') && ((leaving = true), socket.emit('leave'));
 
 /* ---------- The table ---------- */
 
 let clockEnds = 0;
 let partyDue = false;
 let meddled = ''; // the last stop for meddling that was announced
-const canMeddle = () => Boolean(state.meddling && !state.meddling.passed && (state.gadget || state.players[state.me].thump));
+const canMeddle = () => Boolean(state.meddling && !state.meddling.passed && (state.gadget || state.players[state.me]?.thump));
 let chosen = null; // the card about to be sneaked in
 let tab = 'racers'; // which bets a phone is showing
 socket.on('state', (next) => {
+  if (Boolean(next.tv && !next.tv.phones && next.me >= 0) !== Boolean(scene.flat) && swap()) return;
+  if (next.me < 0 && next.phase === 'lobby' && state?.race && state.phase !== 'final') return location.reload(); // everybody left halfway through a race
+  if (next.tv) stayAwake();
+  if (scene.flat && next.tv) watchTv(next, () => send('phones'));
   const before = state;
   state = next;
   clockEnds = performance.now() + next.clock;
@@ -458,7 +489,7 @@ socket.on('state', (next) => {
   if (next.phase === 'bet') betNews(before);
   if (next.phase === 'payout' && before?.phase === 'race') partyDue = true;
   // The coins go along with the race, so they change when the card has been played, not before.
-  const race = { ...next.race, worth: Object.fromEntries(next.market.map((s) => [s.id, s.now ?? s.paid ?? 0])) };
+  const race = { ...next.race, show: next.show, worth: Object.fromEntries(next.market.map((s) => [s.id, s.now ?? s.paid ?? 0])) };
   if (next.phase === 'race' && next.race.seq === 0) (board = structuredClone(race.racers)), (told = race), (leader = null);
   const shown = scene.sync(next.raceNo, race);
   render();
@@ -470,9 +501,10 @@ socket.on('state', (next) => {
       const can = canMeddle();
       play('bell');
       announce('meddle', 2, 3000);
-      flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, can ? 'Your one chance this race' : 'The race waits a moment'));
+      flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, isTv() ? 'Grab your phones!' : can ? 'Your one chance this race' : 'The race waits a moment'));
       if (can) setTimeout(showTools, 60);
-      caption('The race stops for meddling!', can ? `First ${state.meddling.slots} players only.` : 'You have nothing left to use.', 'stunt');
+      if (can) buzz();
+      caption('The race stops for meddling!', can || isTv() ? `First ${state.meddling.slots} players only.` : 'You have nothing left to use.', 'stunt');
     }
     render();
     if (partyDue && state.phase === 'payout') {
@@ -498,7 +530,9 @@ function enter(before) {
   }
   if (phase !== 'race') $('card').replaceChildren();
   if (phase !== 'bet' && phase !== 'race') caption('');
+  if (phase === 'race' && scene.flat && !state.race.seq) caption('Look at the TV!', 'The race is about to start.');
 }
+const buzz = () => scene.flat && navigator.vibrate?.(80); // a phone at a TV table makes no sound
 
 // Say out loud what just happened in the betting, and whose turn it is now.
 function betNews(before) {
@@ -507,10 +541,12 @@ function betNews(before) {
   const news = fresh ? `${nameOf(fresh.owner)} bet on ${slipName(fresh)}. ` : '';
   if (state.turn === state.me) {
     play('coin');
+    buzz();
     announce('yourturn', 2, 2000);
     flash('title', 1800, 'turn', h('b', {}, 'YOUR TURN!'), h('span', {}, `Choose bet ${state.round} of 2`));
     caption(`${news}Now it is your turn!`, '', 'good');
-  } else caption(`${news}${state.players[state.turn].name} is choosing.`, turnsUntilMe());
+  } else caption(`${news}${state.players[state.turn].name} is choosing.`, isTv() ? state.order.slice(state.pick + 1).length ? `Next: ${state.players[state.order[state.pick + 1]].name}.` : 'The last bet of this race.' : turnsUntilMe());
+  if (isTv() && fresh) scene.focus(fresh.r ?? null);
 }
 function turnsUntilMe() {
   const wait = state.order.slice(state.pick).indexOf(state.me);
@@ -556,6 +592,7 @@ function render() {
   setBoost(racing && told?.lap > 1 ? 12 : 0);
   if (phase !== 'bet') scene.focus(null);
   if (racing) return drawBoard(), raceView();
+  if (isTv()) return screen.draw(phase);
   ({ lobby: lobbyView, bet: betView, plant: plantView, payout: payoutView, final: finalView })[phase]();
 }
 
@@ -572,15 +609,17 @@ function lobbyView() {
   };
   const few = state.players.length < 2;
   const empty = Array.from({ length: 6 - state.players.length }, (_, i) => h('li', { className: 'empty' }, i ? 'Empty seat' : 'Scan the code to sit here'));
-  show(h('h2', {}, 'Who is coming to dinner?'),
+  const trophies = cabinet.lobby();
+  const asks = trophies?.classList.contains('asks'); // a question must not be out of sight on a phone
+  show(h('h2', {}, 'Who is coming to dinner?'), asks && trophies,
     h('div', { className: 'row invite' }, h('div', { className: 'grow' }, h('p', { className: 'soft' }, 'Table code'), h('div', { className: 'code' }, state.code), h('button', { onclick: share }, 'Share the link')),
       h('img', { className: 'qr', src: `/qr/${state.code}`, alt: 'QR code to join this table' })),
     h('ul', { className: 'seats' }, state.players.map((p, seat) => h('li', { className: p.online ? '' : 'away' }, h('span', { className: 'grow' }, h('b', {}, nameOf(seat)), h('small', {}, [seat === state.host && 'host', p.bot && 'bot', !p.online && 'away'].filter(Boolean).join(', '))),
       isHost() && seat !== state.me ? h('button', { 'aria-label': `Remove ${p.name}`, onclick: () => send('lobby', { change: 'remove', seat }) }, '✕') : null)), empty),
-    story(),
+    !asks && trophies, story(),
     isHost()
       ? foot(state.players.length < 6 ? h('button', { onclick: () => send('lobby', { change: 'bot' }) }, 'Add a bot') : null, h('button', { className: 'main', disabled: few, onclick: () => send('lobby', { change: 'start' }) }, few ? 'Add 1 more player to start' : 'Start the first race'))
-      : foot(h('p', { className: 'waiting' }, `Waiting for ${state.players[state.host]?.name} to start.`)));
+      : foot(h('p', { className: 'waiting' }, `Waiting for ${state.players[state.host]?.name}${state.tv ? ' or the TV' : ''} to start.`)));
 }
 
 /* ---------- 1. Sneak ---------- */
@@ -664,7 +703,9 @@ function showTools() {
 let aiming = false;
 let sure = false; // the thump is once a game, so it asks twice
 function raceView() {
+  if (state?.race && scene.flat && !board) return show(h('div', { className: 'on-tv' }, h('i', {}, '📺'), h('h2', {}, 'The race is on the TV'), h('p', {}, 'This phone joins in with the next card.')));
   if (!state?.race || !told || !board) return;
+  if (isTv()) return screen.draw('race');
   const me = state.players[state.me];
   const stopped = Boolean(state.meddling) && !scene.busy;
   const live = stopped && canMeddle();
@@ -740,9 +781,14 @@ function finalView() {
     h('table', {}, h('thead', {}, h('tr', {}, ['', 'Race 1', 'Race 2', 'Race 3', 'Coins'].map((t) => h('th', {}, t)))),
       h('tbody', {}, order.map((p) => h('tr', { className: p.i === state.me ? 'me' : '' }, h('td', {}, `${1 + order.filter((q) => q.coins > p.coins).length}. ${nameOf(p.i)}`), p.history.map((n) => h('td', { className: tone(n) }, signed(n))), h('td', {}, h('span', { className: 'coins' }, p.coins)))))),
     best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${nameOf(best.seat)}, ${slipName(best)} in race ${best.raceNo}, ${signed(best.paid)}.`) : null,
-    h('p', { className: 'soft' }, 'Everybody started with 10 coins.'), reacts(),
+    cabinet.final(), h('p', { className: 'soft' }, 'Everybody started with 10 coins.'), reacts(),
     foot(isHost() ? h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again') : h('p', { className: 'waiting' }, `${state.players[state.host]?.name} can start another game.`)));
 }
+
+const screen = createTv({
+  h, cabinet, show, send, scene, now: () => ({ state, told }), bar: $('bar'), names: { SHORT, COLORS, FACES },
+  slips: { slipOf, slipName, worth, standings }, text: { ORDINAL, SIDES, signed, tone, plural, list, whyOver },
+});
 
 // Last, once everything above exists: it may have connected while the models were loading.
 socket.on('connect', arrive);

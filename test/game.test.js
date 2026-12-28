@@ -50,6 +50,16 @@ test('bubble wrap takes the knock, and leaves honey as it was on both sides', ()
   assert.equal(copy[1].stuck, 2);
 });
 
+test('the three secret cards are always different, even at a full table', () => {
+  for (let t = 0; t < 1500; t++) {
+    const { players } = newGame(6);
+    for (const { hand } of players) {
+      assert.equal(hand.length, 3);
+      assert.equal(new Set(hand.map(({ k, r, n, d }) => [k, r, n, d].join())).size, 3, JSON.stringify(hand));
+    }
+  }
+});
+
 test('a nap costs the next card, a second wind ends it, and waving costs only itself', () => {
   const race = run(stacked({ k: 'nap', r: 1 }, { k: 'trip', r: 1 }, { k: 'go', r: 1, n: 2 }, { k: 'wave', r: 1 }, { k: 'nap', r: 1 }, { k: 'up', r: 1 }, { k: 'cat' }), 2);
   const x = race.racers[1];

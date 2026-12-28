@@ -396,6 +396,14 @@ export function start(game) {
   nextRace(game);
 }
 
+// Three different cards to choose from. There are always enough left: no card has more than three copies.
+function dealHand(rest) {
+  const hand = [];
+  const same = (a, b) => a.k === b.k && a.r === b.r && a.n === b.n && a.d === b.d;
+  while (hand.length < HAND) hand.push(...rest.splice(rest.findIndex((c) => !hand.some((h) => same(h, c))), 1));
+  return hand;
+}
+
 function nextRace(game) {
   game.raceNo++;
   const { cards, wilds } = pantry();
@@ -403,7 +411,7 @@ function nextRace(game) {
   const rest = shuffle([...cards, ...wilds]);
   game.pending = [];
   game.meddling = null;
-  for (const p of game.players) Object.assign(p, { slips: [], hand: rest.splice(0, HAND), gadget: GADGETS[randomInt(GADGETS.length)], planted: null, ready: false, gain: 0 });
+  for (const p of game.players) Object.assign(p, { slips: [], hand: dealHand(rest), gadget: GADGETS[randomInt(GADGETS.length)], planted: null, ready: false, gain: 0 });
   game.market = [
     ...SLOTS.flatMap((r) => SLIP_PAY.map((pay, tier) => ({ id: `r${r}-${tier}`, r, tier, ...pay, risky: false, owner: null }))),
     ...shuffle(Object.entries(SIDE)).slice(0, 2).flatMap(([side, s]) => ['yes', 'no'].map((a) => ({ id: `${side}-${a}`, side, yes: a === 'yes', ...s[a], risky: false, owner: null }))),

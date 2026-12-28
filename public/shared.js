@@ -1,6 +1,7 @@
 // Used by both the server and the page, so the clock and the show always agree.
 export const LANES = 6;
 export const LENGTH = 11; // reach this row and you are over the finish line
+export const BACK = 2; // squares behind the start, so that one bad card at the start is not the end
 export const RUNNERS = 4; // dealt at random from the cast, for a whole game
 export const MULT = [1, 1, 2]; // what each race pays
 export const CAST = [

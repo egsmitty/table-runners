@@ -1,6 +1,6 @@
 // The rules of Table Runners. Only viewFor() output is ever sent to a player, so secrets stay secret.
 import { randomInt } from 'node:crypto';
-import { CAST, LANES, LENGTH, MULT, ranking, RUNNERS } from './public/shared.js';
+import { BACK, CAST, LANES, LENGTH, MULT, ranking, RUNNERS } from './public/shared.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
@@ -28,10 +28,10 @@ const SLIP_PAY = [
 // Safe is worth a little more on average: big swings win evenings, so equal averages would make risky the only sensible choice.
 const kicked = (r) => r.racers.filter((x) => x.out).length;
 export const SIDE = {
-  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [7, 0], bold: [10, -3] }, no: { safe: [5, 0], bold: [6, -3] } },
-  clean: { test: (r) => r.clean, yes: { safe: [8, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -4] } },
+  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [7, 0], bold: [11, -3] }, no: { safe: [5, 0], bold: [6, -3] } },
+  clean: { test: (r) => r.clean, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [7, -4] } },
   slip: { test: (r) => r.slipped, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
-  dinner: { test: (r) => r.rushed, yes: { safe: [5, 0], bold: [7, -3] }, no: { safe: [6, 0], bold: [8, -2] } },
+  dinner: { test: (r) => r.rushed, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [7, 0], bold: [10, -2] } },
 };
 
 export function shuffle(list, rnd = randomInt) {
@@ -75,9 +75,9 @@ function settle(race, i, by, how) {
     x.place = ++race.placed;
     if (!race.falls) race.clean = true;
     race.events.push({ e: 'finish', i, place: x.place });
-  } else if (x.lane < 0 || x.lane >= LANES || x.y < 0) {
+  } else if (x.lane < 0 || x.lane >= LANES || x.y < -BACK) {
     x.out = ++race.falls;
-    race.events.push({ e: 'fall', i, by, edge: how ?? (x.y < 0 ? 'back' : 'side') });
+    race.events.push({ e: 'fall', i, by, edge: how ?? (x.y < -BACK ? 'back' : 'side') });
   }
 }
 
@@ -112,7 +112,7 @@ function runOver(race, i) {
 // Nobody stops on top of somebody: carry on to the first free square, but never off the back edge.
 function moveClear(race, i, dy) {
   while (running(race.racers[i]) && under(race, i) >= 0) {
-    if (race.racers[i].y + dy < 0) dy = 1;
+    if (race.racers[i].y + dy < -BACK) dy = 1;
     step(race, i, 0, dy, true);
   }
 }

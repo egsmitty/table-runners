@@ -24,9 +24,11 @@ test('one dash runs over somebody only once, and nobody ever shares a square', (
 });
 
 test('toppled racers spend a card getting up, and running backwards off the table is out', () => {
-  const race = run(stacked({ k: 'trip', r: 2 }, { k: 'go', r: 2, n: 3 }, { k: 'turn', r: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'cat' }), 2);
+  const race = run(stacked({ k: 'trip', r: 2 }, { k: 'go', r: 2, n: 3 }, { k: 'turn', r: 2 }, { k: 'go', r: 2, n: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'cat' }), 2);
   assert.deepEqual([race.racers[2].down, race.racers[2].y], [false, 0]);
   run(race, 2);
+  assert.deepEqual([race.racers[2].out, race.racers[2].y], [0, -2], 'two spare squares behind the start');
+  run(race, 1);
   assert.ok(race.racers[2].out);
 });
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LANES, LENGTH } from './shared.js';
+import { BACK, LANES, LENGTH } from './shared.js';
 import { CAST } from './shared.js';
 
 export const FLOOR = -3.6;
@@ -66,18 +66,19 @@ export function buildRoom(scene) {
   const table = new THREE.Group(); // everything that shakes when the table is hit
   scene.add(room, table);
   const ticks = [];
-  const deep = LENGTH + 4.4;
+  const deep = LENGTH + 4.4 + BACK;
+  const middle = MID + BACK / 2; // of the table
   const walnut = mat('#4a2818', { roughness: 0.45 });
   const brass = mat('#d9a441', { roughness: 0.25, metalness: 1 });
   const cream = mat('#f6ead2');
 
   /* Table */
-  table.add(mesh(new RoundedBoxGeometry(6.5, 0.34, deep, 4, 0.1), mat('#ffffff', { map: wood('#a5643a', '#4d2a14', 0), roughness: 0.32 }), 0, -0.2, MID), mesh(new THREE.BoxGeometry(5.6, 0.45, deep - 0.9), walnut, 0, -0.55, MID));
+  table.add(mesh(new RoundedBoxGeometry(6.5, 0.34, deep, 4, 0.1), mat('#ffffff', { map: wood('#a5643a', '#4d2a14', 0), roughness: 0.32 }), 0, -0.2, middle), mesh(new THREE.BoxGeometry(5.6, 0.45, deep - 0.9), walnut, 0, -0.55, middle));
   const legGeo = lathe([[0.12, 0], [0.24, 0.12], [0.2, 0.35], [0.12, 0.6], [0.26, 1.5], [0.3, 1.8], [0.14, 2.3], [0.2, 2.5], [0.28, 3.1]]);
-  for (const x of [-2.5, 2.5]) for (const z of [MID - deep / 2 + 0.7, MID + deep / 2 - 0.7]) room.add(mesh(legGeo, walnut, x, FLOOR, z));
+  for (const x of [-2.5, 2.5]) for (const z of [middle - deep / 2 + 0.7, middle + deep / 2 - 0.7]) room.add(mesh(legGeo, walnut, x, FLOOR, z));
 
   /* The cloth is a real grid of points, so it can ripple. */
-  const rows = LENGTH + 1;
+  const rows = LENGTH + 1 + BACK;
   const px = 128;
   const clothMap = paint(LANES * px, rows * px, (c, w, h) => {
     c.fillStyle = '#f2d7a6';
@@ -105,6 +106,14 @@ export function buildRoom(scene) {
     c.setLineDash([14, 11]);
     for (let lane = 1; lane < LANES; lane++) c.strokeRect(lane * px, -10, 0, h + 20);
     c.setLineDash([]);
+    const line = h - BACK * px; // everything below it is behind the start
+    c.fillStyle = '#5a1f1f';
+    c.globalAlpha = 0.3;
+    c.fillRect(0, line, w, h - line);
+    c.globalAlpha = 1;
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, line - 7, w, 14);
+    c.strokeStyle = '#c2482f';
     c.lineWidth = 14;
     c.strokeRect(7, 7, w - 14, h - 14);
     for (let i = 0; i < LANES * 4; i++) for (let j = 0; j < 2; j++) {
@@ -119,9 +128,15 @@ export function buildRoom(scene) {
     c.rotate(Math.PI);
     c.fillText('F I N I S H', 0, 26);
     c.restore();
+    c.save();
+    c.translate(w / 2, line + px);
+    c.rotate(Math.PI);
+    c.fillStyle = '#fff6df';
+    c.fillText('S T A R T', 0, 26);
+    c.restore();
   });
   const clothGeo = new THREE.PlaneGeometry(LANES, rows, LANES * 4, rows * 4).rotateX(-Math.PI / 2);
-  const cloth = mesh(clothGeo, mat('#ffffff', { map: clothMap, roughness: 0.95 }), 0, 0, 0.5 - rows / 2);
+  const cloth = mesh(clothGeo, mat('#ffffff', { map: clothMap, roughness: 0.95 }), 0, 0, 0.5 + BACK - rows / 2);
   cloth.castShadow = false;
   table.add(cloth);
   const flat = clothGeo.attributes.position.array.slice();
@@ -387,10 +402,10 @@ export function buildRoom(scene) {
     for (const m of [...bodies, eyes, pupils, flags]) m.instanceMatrix.needsUpdate = true;
   });
 
-  /* Candles by the start line */
+  /* Candles at the far end */
   const wicks = [];
   for (const x of [-2.75, 2.75]) {
-    const stick = mesh(lathe([[0.3, 0], [0.28, 0.06], [0.07, 0.14], [0.05, 0.42], [0.1, 0.5], [0.05, 0.58], [0.14, 0.7], [0.1, 0.74]]), brass, x, -0.03, 1.15);
+    const stick = mesh(lathe([[0.3, 0], [0.28, 0.06], [0.07, 0.14], [0.05, 0.42], [0.1, 0.5], [0.05, 0.58], [0.14, 0.7], [0.1, 0.74]]), brass, x, -0.03, 1.15 + BACK);
     const flame = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), glow('#ffd76a', 4));
     flame.position.y = 1.42;
     stick.add(mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.62, 14), cream, 0, 1.02, 0), flame);

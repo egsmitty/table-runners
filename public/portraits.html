@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Portraits</title>
+<!-- Not part of the game. Takes everybody's picture for public/faces: open it, then save each image as <number>.webp -->
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/addons/" } }</script>
+<script type="module">
+  import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  import { loadCast, Racer } from '/cast.js';
+  import { CAST } from '/shared.js';
+  await loadCast();
+  const canvas = document.createElement('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.setSize(300, 300, false);
+  const light = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  CAST.forEach((_, i) => {
+    const s = new THREE.Scene();
+    s.environment = light;
+    s.environmentIntensity = 0.7;
+    const key = new THREE.DirectionalLight('#fff4e0', 3);
+    key.position.set(2, 3, 4);
+    const r = new Racer(i);
+    r.root.rotation.y = -0.28;
+    r.mood = ['smug', 'joy', 'smug', 'calm'][i % 4];
+    r.action = 'taunt';
+    r.gaze.set(0.4, 0.8, 5);
+    s.add(key, r.root);
+    for (let k = 0; k < 90; k++) r.update(5000 + k * 16, 0.016);
+    const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
+    cam.position.set(0, 0.8, 3.7);
+    cam.lookAt(0, 0.66, 0);
+    renderer.render(s, cam);
+    document.body.append(Object.assign(new Image(), { src: canvas.toDataURL('image/webp', 0.9), title: i }));
+  });
+  document.title = 'done';
+</script>

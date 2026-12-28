@@ -25,6 +25,7 @@ export const setBoost = (n) => (boost = n); // more beats per minute as the race
 
 const hz = (note) => 440 * 2 ** ((note - 69) / 12);
 function note(ctx, t, pitch, len, { type = 'triangle', gain = 0.1, cut = 2400, slide = 0 } = {}) {
+  if (gain <= 0) return; // a rest
   const o = ctx.createOscillator();
   const f = ctx.createBiquadFilter();
   const g = ctx.createGain();

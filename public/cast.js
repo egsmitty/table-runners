@@ -44,6 +44,7 @@ export async function loadCast() {
   library.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
+    if (o.material.name === 'steel') o.material.roughness = 0.34; // no blinding chrome
     if (o.material.name === 'shade') o.material.side = THREE.DoubleSide;
   });
 }

@@ -263,7 +263,7 @@ function render() {
   const racing = phase === 'race' || (phase === 'payout' && scene.busy); // let the last card play out first
   document.body.dataset.phase = phase;
   $('bar').hidden = false;
-  $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo} of ${state.races}${state.raceNo > 1 ? `, slips pay ×${state.raceNo}` : ''}`;
+  $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo} of ${state.races}${state.raceNo > 1 ? ` · pays ×${state.raceNo}` : ''}`;
   scene.setMode(racing ? 'race' : phase === 'payout' || phase === 'final' ? 'podium' : 'line');
   if (!racing) $('card').replaceChildren();
   const night = phase === 'lobby' ? 0 : state.raceNo - 1;
@@ -349,7 +349,8 @@ function raceView() {
       ? h('button', { className: `gadget ${aiming ? 'armed' : ''}`, disabled: !live || !race.seq, onclick: () => ((aiming = !aiming), play('coin'), raceView()) }, h('i', {}, icon), h('span', {}, h('b', {}, name), h('small', {}, aiming ? 'Now pick a racer' : text)))
       : h('div', { className: 'gadget spent' }, h('span', {}, 'Gadget used. You get a new one next race.')),
     aiming ? h('div', { className: 'targets' }, running.map((r) => h('button', { css: { '--c': COLORS[r] }, 'aria-label': `Fire at ${NAMES[r]}`, onclick: () => ((aiming = false), send('fire', { target: r })) }, h('img', { src: scene.portraits[r], alt: '' }), h('small', {}, NAMES[r])))) : null,
-    me.thump ? h('div', { className: 'row' }, [1, -1].map((d) => h('button', { className: 'thump', disabled: !live || !race.seq, onclick: () => send('thump', { d }) }, `👊 ${d > 0 ? '⬅ ' : ''}To the ${side(d)}${d < 0 ? ' ➡' : ''}`))) : h('p', { className: 'soft' }, 'You have used your thump.'));
+    me.thump ? h('b', {}, 'Thump the table toward the…') : null,
+    me.thump ? h('div', { className: 'row' }, [1, -1].map((d) => h('button', { className: 'thump', disabled: !live || !race.seq, onclick: () => send('thump', { d }) }, d > 0 ? `⬅ 👊 ${side(d)}` : `${side(d)} 👊 ➡`))) : h('p', { className: 'soft' }, 'You have used your thump.'));
   show(h('div', { className: 'row' }, h('h2', { className: 'grow' }, race.seq ? (race.lap > 1 ? 'Sugar rush!' : 'They are off!') : 'Meet the runners'), h('span', { className: 'left' }, `${race.left} cards`)),
     waiting.length ? h('p', { className: 'next' }, `Up next: ${waiting.join(', ')}`) : null,
     tools, h('div', { className: 'row live' }, h('b', { className: 'grow' }, 'If it ended now'), h('b', { className: total >= 0 ? 'up' : 'down' }, signed(total))),

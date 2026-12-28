@@ -90,7 +90,7 @@ export async function createScene(canvas, hooks) {
 
   /* ---------- Lens: glow, vignette, colour split and speed lines ---------- */
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 1.7) /* only things brighter than any lit surface glow */;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 2.3) /* only things brighter than any lit surface glow */;
   const lens = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, punch: { value: 0 }, speed: { value: 0 }, flash: { value: 0 }, time: { value: 0 }, dark: { value: 0.5 } },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
@@ -311,7 +311,7 @@ export async function createScene(canvas, hooks) {
       for (let i = 0; i < 4; i++) g.add(make(new THREE.CapsuleGeometry(0.19, 0.3, 6, 14).rotateX(1.2), skin, -0.5 + i * 0.33, -0.22, -0.6));
       return g;
     },
-    platter: () => group(make(new THREE.CylinderGeometry(3.3, 3.1, 0.07, 64), silver)),
+    platter: () => group(make(new THREE.CylinderGeometry(3.3, 3.1, 0.07, 64), std('#b9742f', { roughness: 0.55 })), ...[1.1, 2.1, 3.15].map((r) => make(new THREE.TorusGeometry(r, 0.035, 8, 64).rotateX(Math.PI / 2), std('#f2d7a6'), 0, 0.04, 0))),
   };
   // Bring a prop on stage for one bit, then take it away.
   function stage(name, ...args) {

@@ -15,60 +15,78 @@
   <header id="bar" hidden>
     <strong id="race-label"></strong>
     <span class="grow"></span>
-    <button id="voice" class="round" aria-label="Announcer on or off"></button>
-    <button id="mute" class="round" aria-label="Sound on or off"></button>
+    <button id="voice" class="round" aria-label="Announcer"></button>
+    <button id="mute" class="round" aria-label="Sound"></button>
     <button id="help" class="round" aria-label="How to play">?</button>
     <button id="leave" class="round" aria-label="Leave the table">✕</button>
   </header>
-  <div id="title" aria-live="polite"></div>
+  <ol id="board" aria-label="Race standings" hidden></ol>
+  <div id="title"></div>
   <div id="nameplate"></div>
   <div id="count"></div>
   <div id="pops"></div>
-  <div id="card" aria-live="polite"></div>
-  <p id="call" aria-live="polite"></p>
+  <div id="play"><div id="card"></div><p id="call" aria-live="polite" hidden></p></div>
   <div id="floaters"></div>
 </div>
 <main id="panel"></main>
 <div id="loading"><p>Setting the table…</p></div>
 <p id="offline" hidden>Reconnecting…</p>
-<dialog id="rules">
-  <h2>How to play</h2>
-  <p>Four household objects run down the dining table. You bet on them, and you cheat a little. Most coins after three races wins.</p>
-  <ol>
-    <li><b>Take a slip.</b> Everyone takes one in turn. The longer you wait, the worse the slips on a popular racer.</li>
-    <li><b>Sneak in a card.</b> You get three secret cards and slip one into the race deck. Nobody else knows which.</li>
-    <li><b>Take a second slip</b>, in reverse order.</li>
-    <li><b>Watch the race.</b> Cards turn over by themselves and the racers obey. After the deck runs out it is shuffled and used once more, and then dinner is served.</li>
-  </ol>
-  <h3>On the table</h3>
-  <ul>
-    <li>Bump into someone and you shove them along.</li>
-    <li>Off the edge is out. That includes the back edge, for anyone running the wrong way.</li>
-    <li>A toppled racer spends their next card getting up.</li>
-    <li><b>Sugar rush:</b> the second time through the deck, every dash is one square longer.</li>
-    <li>The race stops when three have finished, when nobody is left, or when dinner is served. Then the rest are placed by distance.</li>
-  </ul>
-  <h3>Wild cards</h3>
-  <ul>
-    <li><b>The cat</b> swats the leader back two. <b>Dinner bell</b> moves everyone standing one square.</li>
-    <li><b>Gravy</b> topples whoever ends up in it. <b>Jelly</b> bounces them two squares on.</li>
-    <li><b>Comeback cork</b> fires whoever is last three squares forward.</li>
-    <li><b>Wobbly leg</b> slides everyone one lane. <b>Lazy Susan</b> mirrors all the lanes.</li>
-    <li><b>Tablecloth yank</b> topples everyone except whoever is last.</li>
-  </ul>
-  <h3>Your gadget</h3>
-  <p>Everyone gets one gadget per race. Fire it at any racer, any time. It goes off before the next card.</p>
-  <ul>
-    <li><b>Champagne cork:</b> three squares forward, over everybody's heads.</li>
-    <li><b>Pepper mill:</b> a sneeze, two squares back.</li>
-    <li><b>Old switcheroo:</b> swaps them with the racer just ahead. The leader swaps with the one behind.</li>
-    <li><b>Honey dipper:</b> they ignore their next two cards, but no wobble can move them.</li>
-  </ul>
-  <h3>Thump the table</h3>
-  <p>Once in the whole game, you can thump the table. Every racer slides one lane to the side you choose.</p>
-  <h3>Coins</h3>
-  <p>Slips pay double in race 2 and triple in race 3, and each race has more wild cards. You can never drop below zero.</p>
-  <form method="dialog"><button class="main">Got it</button></form>
+<dialog id="rules" aria-labelledby="rules-title">
+  <header><h2 id="rules-title" tabindex="-1" autofocus>How to play</h2><button id="rules-close" class="round" aria-label="Close">✕</button></header>
+  <nav role="tablist"><button role="tab" data-tab="evening">The evening</button><button role="tab" data-tab="betting">Betting</button><button role="tab" data-tab="cards">The race</button><button role="tab" data-tab="gadgets">Meddling</button></nav>
+  <section id="rules-evening">
+    <p>Four household objects race down the dining table. You bet on them, and you cheat a little. <b>Most coins after three races wins.</b></p>
+    <ol class="big">
+      <li><b>Sneak.</b> You hold three secret cards. Slip one into the race deck. Only you know it is there.</li>
+      <li><b>Bet.</b> Everyone takes one slip in turn, then a second one in reverse order.</li>
+      <li><b>Race.</b> The cards turn over by themselves and the racers obey. You can meddle once with your gadget, and thump the table once in the whole game.</li>
+    </ol>
+    <p>Everyone starts with 5 coins. Race 2 pays double and race 3 pays triple, losses too, and each race has more wild cards. You can never drop below zero.</p>
+  </section>
+  <section id="rules-betting" hidden>
+    <h3>Betting on a racer</h3>
+    <p>A slip shows what you get for each place. Say yours reads <b>1st +9, 2nd +4, 3rd +1, 4th or off −4</b>. If your racer comes second, you win 4 coins. In race 3 that would be 12.</p>
+    <p>Each racer has three slips, and each is a little worse than the one before, so favourites are best taken early.</p>
+    <h3>Side bets</h3>
+    <p>You can also bet on how the race goes: that somebody slips in gravy, that nobody falls off, and so on. Only one person can take each side bet.</p>
+    <h3>Reading the deck</h3>
+    <ul>
+      <li><b>👣 Squares:</b> how far a racer’s cards add up to. The finish is 11 squares away.</li>
+      <li><b>↔ Sidesteps:</b> 1 forward and 1 sideways. Risky near the edge.</li>
+      <li><b>💫 Mishaps:</b> cards that trip them over or turn them round.</li>
+    </ul>
+    <p>The deck is used up to twice. The secret cards are not in the counts.</p>
+  </section>
+  <section id="rules-cards" hidden>
+    <h3>What can happen to a racer</h3>
+    <ul>
+      <li><b class="tag out">OUT</b> Off any edge is out for good. That includes the back edge, for anyone running the wrong way.</li>
+      <li><b class="tag down">DOWN</b> Toppled over, but not out. Their next card is used up getting back on their feet.</li>
+      <li><b class="tag down">WRONG WAY</b> Dizzy. They run backwards until another dizzy card turns them round.</li>
+      <li><b>Bumps.</b> Run into someone and you push them along, even off the table.</li>
+    </ul>
+    <h3>When does it end?</h3>
+    <p>When three have finished, when nobody is left, or when the deck has been used twice and dinner is served. Then the rest are placed by how far they got. The second time through is a <b>sugar rush</b>: every dash goes 1 square further.</p>
+    <h3>Wild cards</h3>
+    <ul class="two">
+      <li>🐈 <b>The cat</b> swats the leader 2 back.</li><li>🔔 <b>Dinner bell:</b> everyone standing moves 1.</li>
+      <li>🥣 <b>Gravy</b> topples whoever steps in it.</li><li>🍮 <b>Jelly</b> bounces them 2 forward.</li>
+      <li>🍾 <b>Comeback cork</b> fires last place 3 forward.</li><li>🪑 <b>Wobbly leg:</b> everyone slides 1 lane.</li>
+      <li>🌀 <b>Lazy Susan</b> mirrors all the lanes.</li><li>🫳 <b>Tablecloth yank</b> topples all but last place.</li>
+    </ul>
+  </section>
+  <section id="rules-gadgets" hidden>
+    <h3>Your gadget</h3>
+    <p>You get one gadget per race. Use it on any racer while the race is running. It goes off before the next card.</p>
+    <ul>
+      <li>🍾 <b>Champagne cork:</b> 3 squares forward, over everybody’s heads.</li>
+      <li>🌶️ <b>Pepper mill:</b> a sneeze, 2 squares back.</li>
+      <li>🎩 <b>Old switcheroo:</b> swaps them with the racer just ahead. The leader swaps with the one behind.</li>
+      <li>🍯 <b>Honey dipper:</b> they miss their next 2 cards. Honey also holds against wobbles, thumps, the bell and the yank, and blocks anyone sliding into them. A bump or the Lazy Susan frees them.</li>
+    </ul>
+    <h3>👊 Thump the table</h3>
+    <p>Once in the whole game, thump the table and every racer slides 1 lane to the side you choose. Whoever is on that edge falls off. If the way is blocked, they stay put.</p>
+  </section>
 </dialog>
 <script src="/socket.io/socket.io.js"></script>
 <script type="module" src="/app.js"></script>

@@ -1,25 +1,29 @@
 import { createScene } from '/scene.js';
 import { COLORS } from '/cast.js';
-import { RACERS as NAMES } from '/shared.js';
+import { RACERS as NAMES, LENGTH, ranking } from '/shared.js';
 import { muted, play, toggleMute } from '/sound.js';
 import { setBoost, setSong } from '/music.js';
+import { announce, announcing, hush, lineFor, toggleAnnouncer } from '/voice.js';
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
 const EPITHETS = ['Full of tea and opinions', 'Hugs at your own risk', 'Two slots, no brakes', 'Commands a very small bath'];
 const GADGETS = {
-  cork: ['🍾', 'Champagne cork', '3 squares forward'],
-  pepper: ['🌶️', 'Pepper mill', 'Sneeze: 2 squares back'],
-  switch: ['🎩', 'Old switcheroo', 'Swap with the one just ahead'],
-  honey: ['🍯', 'Honey dipper', 'Stuck for their next 2 cards'],
+  cork: ['🍾', 'Champagne cork', 'Launch a racer 3 squares forward.'],
+  pepper: ['🌶️', 'Pepper mill', 'Make a racer sneeze 2 squares back.'],
+  switch: ['🎩', 'Old switcheroo', 'Swap a racer with the one just ahead of them.'],
+  honey: ['🍯', 'Honey dipper', 'Glue a racer down for their next 2 cards.'],
 };
 const REACTIONS = ['😂', '😱', '😭', '🎉', '🐈'];
 const SIDES = {
-  smash: ['Smashing evening', 'Two or more fall off'],
+  smash: ['Smashing evening', '2 or more racers fall off'],
   tidy: ['Tidy table', 'Nobody falls off'],
   slip: ['Gravy accident', 'Somebody slips in gravy'],
-  dinner: ['Dinner is served', 'Deck runs out before three finish'],
+  dinner: ['Dinner is served', 'The cards run out before 3 racers finish'],
 };
+const SHORT = ['Dribble', 'Keith', 'Popsworth', 'Squeak']; // where space is tight
+const ORDINAL = ['1st', '2nd', '3rd', '4th'];
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Private ID that lets this browser take its seat back after a dropped connection.
 let token = localStorage.getItem('token');
@@ -42,134 +46,261 @@ function h(tag, props = {}, ...kids) {
   el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
-const show = (...kids) => {
-  const top = $('panel').scrollTop;
-  $('panel').replaceChildren(...kids.flat().filter(Boolean));
-  $('panel').scrollTop = top;
-};
-const send = (event, data = {}) => socket.emit(event, data, (res) => res?.error && call(res.error));
+// Swap in a new panel, but keep the scroll position and keyboard focus, and never pull a button out from under a finger.
+let pressing = false;
+let held = null;
+const labelOf = (el) => el.getAttribute('aria-label') || el.textContent;
+function show(...kids) {
+  kids = kids.flat(2).filter(Boolean);
+  if (pressing) return (held = kids);
+  const panel = $('panel');
+  const top = panel.scrollTop;
+  const was = panel.contains(document.activeElement) ? document.activeElement : null;
+  const label = was && labelOf(was);
+  panel.replaceChildren(...kids);
+  panel.scrollTop = top;
+  if (!was) return;
+  const again = [...panel.querySelectorAll('button, input')].find((el) => labelOf(el) === label && !el.disabled) ?? panel.querySelector('h1, h2');
+  if (again && !again.matches('button, input')) again.tabIndex = -1;
+  again?.focus({ preventScroll: true });
+}
+$('panel').addEventListener('pointerdown', () => (pressing = true));
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => setTimeout(() => {
+  pressing = false;
+  if (held) show(...held.splice(0));
+  held = null;
+}, 0));
+const send = (event, data = {}) => socket.emit(event, data, (res) => res?.error && caption(res.error));
 
 /* ---------- What cards say ---------- */
 
 const side = (d) => (d > 0 ? 'window' : 'fireplace');
 const arrow = (d) => (d > 0 ? '⬅' : '➡'); // the camera looks back from the finish
-function describe(c, rush = 0) {
+const sideways = (d) => `${side(d)} side`;
+// What it says on a card. `ctx` is only known once the card is turned over in a race.
+function describe(c, { rush = 0, back = false } = {}) {
   const target = c.r === undefined ? '' : NAMES[c.r];
-  const who = state?.players[c.seat]?.name ?? 'Someone';
+  const who = state?.players[c.seat] ? nameOf(c.seat) : 'Someone';
   const by = {
-    go: () => ['Dash', `${c.n + rush} square${c.n + rush > 1 ? 's' : ''}`],
-    veer: () => [`Veer ${arrow(c.d)}`, `toward the ${side(c.d)}`],
-    trip: () => ['Trip', 'falls flat'],
-    turn: () => ['Dizzy', 'turns around'],
-    cat: () => ['The cat', 'swats the leader back 2'],
-    bell: () => ['Dinner bell', 'everyone moves 1'],
-    gravy: () => ['Gravy spill', 'three slippery puddles'],
-    tilt: () => [`Wobbly leg ${arrow(c.d)}`, `all slide to the ${side(c.d)}`],
+    go: () => [`Dash ${c.n}${rush ? ` +${rush}` : ''}`, back ? 'backwards!' : `${plural(c.n + rush, 'square')} forward`],
+    veer: () => [`Sidestep ${arrow(c.d)}`, `1 ${back ? 'back' : 'forward'} and 1 to the ${sideways(c.d)}`],
+    trip: () => ['Trip', 'topples over, and needs a card to get up'],
+    turn: () => ['Dizzy', 'turns round and runs the other way'],
+    cat: () => ['The cat', 'swats the leader 2 squares back'],
+    bell: () => ['Dinner bell', 'everyone moves 1 square'],
+    gravy: () => ['Gravy spill', '3 puddles that topple you'],
+    tilt: () => [`Wobbly leg ${arrow(c.d)}`, `everyone slides 1 lane to the ${sideways(c.d)}`],
     thump: () => [`THUMP ${arrow(c.d)}`, `${who} hit the table`],
-    jelly: () => ['Jelly', 'three bouncy moulds'],
-    rocket: () => ['Comeback cork', 'last place flies 3'],
-    lazy: () => ['Lazy Susan', 'every lane is mirrored'],
-    yank: () => ['Tablecloth yank', 'all but the last fall flat'],
-    cork: () => ['Cork!', `${who} launches ${target}`],
-    pepper: () => ['Pepper!', `${who} peppers ${target}`],
-    switch: () => ['Switcheroo!', `${who} swaps ${target}`],
-    honey: () => ['Honey!', `${who} drizzles ${target}`],
+    jelly: () => ['Jelly', '3 moulds that bounce you 2 forward'],
+    rocket: () => ['Comeback cork', 'whoever is last flies 3 forward'],
+    lazy: () => ['Lazy Susan', 'the table spins: left lanes become right lanes'],
+    yank: () => ['Tablecloth yank', 'everyone but last place topples'],
+    cork: () => ['Cork!', `${who} → ${target}`],
+    pepper: () => ['Pepper!', `${who} → ${target}`],
+    switch: () => ['Switcheroo!', `${who} → ${target}`],
+    honey: () => ['Honey!', `${who} → ${target}`],
   };
   return by[c.k]();
 }
 const GLYPH = { cat: '🐈', bell: '🔔', gravy: '🥣', tilt: '🪑', thump: '👊', jelly: '🍮', rocket: '🍾', lazy: '🌀', yank: '🫳', cork: '🍾', pepper: '🌶️', switch: '🎩', honey: '🍯' };
-function cardFace(c, tag = 'div', props = {}, rush = 0) {
-  const [title, text] = describe(c, rush);
-  return h(tag, { className: `playing ${c.stunt ? 'stunt' : c.r === undefined ? 'wild' : ''}`, css: { '--c': COLORS[c.r] ?? '#999' }, ...props },
-    c.r === undefined || c.stunt ? h('span', { className: 'glyph' }, GLYPH[c.k]) : h('img', { src: scene.portraits[c.r], alt: NAMES[c.r] }),
-    h('b', {}, title), h('span', {}, text));
+function cardFace(c, tag = 'div', props = {}, ctx = {}) {
+  const [title, text] = describe(c, ctx);
+  const kind = c.stunt ? 'Meddling!' : c.r === undefined ? 'Wild card' : NAMES[c.r];
+  return h(tag, { className: `playing ${c.stunt ? 'stunt' : c.r === undefined ? 'wild' : ''}`, css: { '--c': c.stunt ? '#7a3cc2' : COLORS[c.r] ?? '#b4533c' }, ...props },
+    h('em', {}, kind), c.r === undefined || c.stunt ? h('span', { className: 'glyph' }, GLYPH[c.k]) : h('img', { src: scene.portraits[c.r], alt: '' }),
+    h('b', {}, title), h('span', { className: 'text' }, text));
 }
 
-let callTimer;
-function call(text, out = false) {
-  $('call').textContent = text;
-  clearTimeout(callTimer);
-  callTimer = setTimeout(() => ($('call').textContent = ''), 2600);
-  if (out) speak(text);
-}
+/* ---------- The caption: one plain sentence about what is happening right now ---------- */
 
-/* ---------- The announcer, using the voice built into the browser ---------- */
-
-let announcer = localStorage.getItem('announcer') !== '0';
-function speak(text) {
-  if (!announcer || muted() || !('speechSynthesis' in window) || speechSynthesis.speaking) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = speechSynthesis.getVoices().find((v) => /en-GB/.test(v.lang)) ?? null;
-  u.rate = 1.2;
-  u.pitch = 1.1;
-  speechSynthesis.speak(u);
+function caption(text, more = '', tone = '') {
+  $('call').className = tone;
+  $('call').replaceChildren(h('b', {}, text), ...(more ? [h('span', {}, more)] : []));
+  $('call').hidden = !text;
 }
+const stamp = (text) => $('card').firstElementChild?.append(h('strong', { className: 'stamp' }, text));
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 // Restart a CSS animation by putting in a fresh element.
-function flash(id, ms, ...kids) {
-  const el = h('div', {}, ...kids);
+function flash(id, ms, className, ...kids) {
+  const el = h('div', { className }, ...kids);
   $(id).replaceChildren(el);
   setTimeout(() => el.remove(), ms);
 }
+
+/* ---------- The race as shown so far. The panel must never run ahead of the table. ---------- */
+
+let board = null; // the racers
+let told = null; // the last race state that has been fully acted out: coins, cards left
+let active = null; // whose card it is
+let leader = null;
+let cause = ''; // who or what is behind the current card
+
+function sentence(c, race, racers) {
+  const n = NAMES[c.r];
+  const who = state.players[c.seat] ? nameOf(c.seat) : 'Someone';
+  const last = NAMES[ranking({ racers }).filter((i) => !racers[i].out && !racers[i].place).at(-1)];
+  const rush = race.lap - 1;
+  const verb = who === 'You' ? '' : 's';
+  const x = racers[c.r];
+  const back = x?.dir < 0;
+  if (x && !c.stunt && (x.stuck || x.down)) return [`${n}’s card, but they are ${x.stuck ? 'stuck in honey' : 'on the floor'}!`, ''];
+  return {
+    go: () => [`${n} dashes ${c.n + rush}${back ? ' backwards' : ''}!`, back ? 'Still running the wrong way.' : rush ? 'Sugar rush: 1 extra square.' : ''],
+    veer: () => [`${n} sidesteps toward the ${side(c.d)}.`, ''],
+    trip: () => [`${n} trips!`, ''],
+    turn: () => [`${n} gets dizzy!`, ''],
+    cat: () => ['The cat is after the leader!', ''],
+    bell: () => ['Dinner bell!', 'Everyone standing moves 1 square.'],
+    gravy: () => ['Gravy on the table!', 'Step in it and you topple over.'],
+    jelly: () => ['Jelly on the table!', 'Land on it and you bounce 2 squares forward.'],
+    tilt: () => ['The table wobbles!', `Everyone slides 1 lane toward the ${side(c.d)}.`],
+    rocket: () => ['Comeback cork!', `${last} is last, so they fly 3 squares forward.`],
+    lazy: () => ['Lazy Susan!', 'The table spins, and every lane is mirrored.'],
+    yank: () => ['Tablecloth yank!', `Everyone topples except ${last}, who is last.`],
+    thump: () => [`${who} thump${verb} the table!`, `Everyone slides 1 lane toward the ${side(c.d)}.`],
+    cork: () => [`${who} launch${who === 'You' ? '' : 'es'} ${n}!`, '3 squares forward, over everyone’s heads.'],
+    pepper: () => [`${who} pepper${verb} ${n}!`, 'The sneeze throws them 2 squares back.'],
+    switch: () => [`${who} swap${verb} ${n} away!`, 'They trade places with a neighbour.'],
+    honey: () => [`${who} pour${verb} honey on ${n}!`, 'They miss their next 2 cards.'],
+  }[c.k]();
+}
+
 const scene = await createScene($('view'), {
-  card(c, race) {
+  start(number) {
+    announce(`race${number}`, 1, 3000);
+    caption('');
+  },
+  card(c, race, racers) {
     play('card');
-    $('card').replaceChildren(...(c ? [cardFace(c, 'div', {}, race.lap > 1 && race.events[0]?.e !== 'rush' ? 1 : race.lap - 1)] : []));
+    active = c?.r ?? null;
+    if (!c) return $('card').replaceChildren();
+    const ctx = { rush: race.lap - 1, back: racers[c.r]?.dir < 0 };
+    $('card').replaceChildren(cardFace(c, 'div', {}, ctx));
+    const [text, more] = sentence(c, race, racers);
+    const who = state.players[c.seat] ? nameOf(c.seat) : '';
+    cause = c.stunt ? (who === 'You' ? 'your' : `${who}’s`) : '';
+    caption(text, [more, race.skipped ? `(${plural(race.skipped, 'card')} for racers who are gone: skipped.)` : ''].filter(Boolean).join(' '), c.stunt ? 'stunt' : '');
+    if (c.k === 'thump') announce('thump', 1);
+    told = { ...told, left: race.left, lap: race.lap };
+    drawBoard();
+    raceView();
+  },
+  board(racers) {
+    board = racers;
+    drawBoard();
+  },
+  // One card is completely finished.
+  done(race) {
+    board = structuredClone(race.racers);
+    told = race;
+    active = null;
+    drawBoard();
+    const first = ranking({ racers: board })[0];
+    if (race.seq && !race.over && !board[first].out && !board[first].place && first !== leader && board[first].y > 0) {
+      if (leader !== null) announce(lineFor('lead', first), 0);
+      leader = first;
+    }
+    if (race.lap > 1 && race.left === 5 && !race.over) announce('last5', 0);
   },
   pop(text, x, y, color) {
     const el = h('span', { css: { left: `${x * 100}%`, top: `${y * 100}%`, '--c': color, '--r': `${Math.random() * 24 - 12}deg` } }, text);
     $('pops').append(el);
     setTimeout(() => el.remove(), 950);
   },
-  title: (big, small) => flash('title', 1700, h('b', {}, big), h('span', {}, small)),
-  count: (text) => flash('count', 690, text),
-  name(i) {
-    flash('nameplate', 1650, h('b', {}, NAMES[i]), h('span', {}, EPITHETS[i]));
-    $('nameplate').style.setProperty('--c', COLORS[i]);
-    speak(`${NAMES[i]}!`);
+  title: (big, small, tone = '') => flash('title', tone === 'long' ? 3200 : 2200, tone, h('b', {}, big), h('span', {}, small)),
+  count(text) {
+    flash('count', 690, '', text);
+    announce({ 3: 'three', 2: 'two', 1: 'one' }[text] ?? 'go', 2, 300);
   },
-  event(ev, card) {
+  name(i) {
+    flash('nameplate', 3000, '', h('b', {}, NAMES[i]), h('span', {}, EPITHETS[i]));
+    $('nameplate').style.setProperty('--c', COLORS[i]);
+    announce(lineFor('intro', i), 2, 2500);
+  },
+  event(ev, race, racers) {
     const n = NAMES[ev.i];
+    const by = NAMES[ev.by];
+    const c = race.card ?? {};
+    const pushed = (ev.pushed ?? []).map((p) => NAMES[p.i]).join(' and ');
+    const why = { honey: 'stuck in honey', down: 'lying down', blocked: 'blocked by a neighbour' };
+    const fell = by ? `${by} knocks ${n} off the table!`
+      : c.k === 'thump' ? `${cause} thump knocks ${n} off the table!`
+      : c.k === 'pepper' ? `${n} sneezes right off the back of the table!`
+      : c.k === 'cat' ? `The cat knocks ${n} off the table!`
+      : c.k === 'tilt' ? `${n} slides off the table!`
+      : ev.edge === 'back' ? `${n} runs off the back of the table!` : `${n} steps off the side of the table!`;
     const lines = {
-      fall: [`${n} is off the table!`, `${n} meets the floor!`, `Mind the edge, ${n}! Too late.`, `Goodbye, ${n}!`],
-      finish: [`${n} finishes ${['first', 'second', 'third'][ev.place - 1] ?? ''}!`],
-      slip: [`${n} is in the gravy!`, `Gravy trouble for ${n}!`],
-      bounce: [`${n} hits the jelly!`],
-      topple: [`${n} goes down!`],
-      turn: [ev.dir < 0 ? `${n} is running the wrong way!` : `${n} remembers where the finish is.`],
-      rise: [`${n} is back up.`],
-      stuck: [`${n} is not going anywhere.`],
-      cat: [`The cat has noticed ${n}.`, `Oh dear. The cat wants ${n}.`],
-      bell: ['Dinner bell! Everybody shuffles.'],
-      rush: ['Sugar rush!'],
-      cork: [`${n} has lift-off!`],
-      sneeze: [`Bless you, ${n}!`],
-      swap: [`${n} and ${NAMES[ev.j]} trade places!`],
-      honey: [`${n} is in a sticky situation.`],
-      lazy: ['Round and round they go!'],
-      yank: ['There goes the tablecloth!'],
-      fizzle: ['Too late! Nothing happens.'],
-      tilt: [card?.k === 'thump' ? `${state?.players[card.seat]?.name} thumps the table!` : 'The table wobbles!'],
+      move: pushed && [`${n} bumps ${pushed}!`, 'Whoever is in the way gets pushed along.'],
+      shove: pushed && [`${n} bumps ${pushed}!`, 'Whoever is in the way gets pushed along.'],
+      fall: [fell.charAt(0).toUpperCase() + fell.slice(1), `${n} is OUT and cannot come back.`, 'out'],
+      finish: [`${n} finishes ${['first', 'second', 'third'][ev.place - 1]}!`, ev.place < 3 ? `${3 - ev.place} more to finish.` : '', 'good'],
+      slip: [`${n} slips in the gravy!`, '', 'down'],
+      topple: [`${n} topples over!`, 'Not out! Their next card gets them back up.', 'down'],
+      rise: [`${n} gets back up.`, 'That used up the card, so no other move.', 'down'],
+      turn: ev.dir < 0 ? [`${n} is running the WRONG WAY!`, 'Until they get dizzy again. Off the back edge is out.', 'down'] : [`${n} is running the right way again.`, '', 'good'],
+      stuck: [`${n} is stuck in honey!`, ev.left ? `This card is wasted. ${plural(ev.left, 'more card')} until they are free.` : 'This card is wasted, but now they are free.', 'down'],
+      bounce: [`${n} bounces off the jelly!`, '2 squares forward.', 'good'],
+      rush: ['Sugar rush!', 'The cards are reshuffled for the last time.', 'good'],
+      cat: [`The cat swats ${n}!`, 'The leader goes 2 squares back.', 'down'],
+      swap: [`${n} and ${NAMES[ev.j]} trade places!`, '', 'stunt'],
+      yank: ev.hits?.length ? [`${ev.hits.map((i) => NAMES[i]).join(', ')} topple${ev.hits.length === 1 ? 's' : ''}!`, 'Their next card gets them back up.', 'down'] : ['There goes the tablecloth!', 'Nobody was standing on it.'],
+      spared: [ev.list?.map((o) => `${NAMES[o.i]} stays put: ${why[o.why]}.`).join(' ')],
+      dud: [ev.why === 'down' ? `${n} is already lying down.` : `${n} is already gone.`, 'Nothing happens.'],
+      fizzle: [ev.why === 'alone' ? 'Nobody left to swap with!' : `Too late! ${n} is already gone.`, 'Nothing happens.'],
+      end: [{ three: 'Three racers have finished.', nobody: racers.some((x) => x.place) ? 'Nobody is left on the table.' : 'Everybody has fallen off the table.', served: 'No cards left: dinner is served.' }[ev.why], 'The race is over.'],
     }[ev.e];
-    if (lines) call(pick(lines), ['fall', 'finish', 'cat', 'rush', 'cork', 'sneeze', 'tilt', 'yank', 'swap'].includes(ev.e));
+    if (lines) caption(...lines);
+    if (ev.e === 'rise') stamp('Used to get up');
+    if (ev.e === 'stuck') stamp('Stuck in honey');
+    if (ev.e === 'dud' || ev.e === 'fizzle') stamp('No effect');
+    active = ev.i ?? active;
+    drawBoard();
+    const voice = {
+      fall: [lineFor(pick(['falla', 'fallb']), ev.i), 2, 2500], finish: [lineFor(`finish${ev.place}`, ev.i), 2, 2500], rush: ['rush', 2],
+      end: ev.why !== 'three' && [ev.why === 'served' ? 'served' : 'nobody', 1, 2600], turn: [lineFor(ev.dir < 0 ? 'back' : 'front', ev.i)], rise: [lineFor('rise', ev.i), 0],
+      gravy: race.events[0] === ev && ['gravy', 0], jelly: race.events[0] === ev && ['jelly', 0], tilt: c.k !== 'thump' && ['tilt'], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
+    }[ev.e] ?? (['slip', 'bounce', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'fizzle'].includes(ev.e) ? [ev.e] : null);
+    if (voice) announce(...voice);
   },
 });
 $('loading').remove();
+
+// The strip along the top: who is where, and who is in trouble.
+const tiles = NAMES.map((name, i) => {
+  const el = h('li', { css: { '--c': COLORS[i] } }, h('b', { className: 'spot' }), h('img', { src: scene.portraits[i], alt: '' }), h('span', {}, h('b', { title: name }, SHORT[i]), h('small', {})));
+  $('board').append(el);
+  return el;
+});
+function drawBoard() {
+  if (!board || !state?.race) return;
+  const backed = state.players[state.me].slips.map(slipOf).map((s) => s?.r);
+  const start = board.every((x) => !x.y && !x.out);
+  (start ? [0, 1, 2, 3] : ranking({ racers: board })).forEach((i, place) => {
+    const x = board[i];
+    const el = tiles[i];
+    const [status, tone] = x.out ? ['OUT', 'out'] : x.place ? [`Finished ${ORDINAL[x.place - 1]}`, 'good'] : x.down ? ['Fallen over', 'down'] : x.stuck ? [`Stuck: ${plural(x.stuck, 'card')}`, 'down'] : x.dir < 0 ? ['Wrong way!', 'down'] : [x.y < LENGTH ? `${LENGTH - x.y} to go` : 'Over the line!', ''];
+    el.className = `${tone} ${active === i ? 'active' : ''} ${backed.includes(i) ? 'backed' : ''}`;
+    el.style.order = place;
+    el.querySelector('.spot').textContent = x.out ? '✕' : board.every((o) => !o.y && !o.out) ? '–' : place + 1;
+    el.querySelector('small').textContent = status;
+  });
+}
 
 /* ---------- Getting in ---------- */
 
 function home(text, form = true) {
   document.body.dataset.phase = 'home';
-  $('bar').hidden = true;
+  $('bar').hidden = $('board').hidden = true;
   $('card').replaceChildren();
+  caption('');
   scene.setMode('line');
   scene.setTheme(0);
   setSong('lounge');
   const error = h('p', { className: 'error', role: 'alert' });
   const name = h('input', { value: localStorage.getItem('name') ?? '', maxLength: 16, required: true, placeholder: 'Your name', autocomplete: 'off' });
   name.setAttribute('aria-label', 'Your name');
-  const typed = h('input', { maxLength: 5, placeholder: 'Table code', autocomplete: 'off' });
+  const typed = h('input', { maxLength: 5, placeholder: '5-letter code', autocomplete: 'off', autocapitalize: 'characters', className: 'typed' });
   typed.setAttribute('aria-label', 'Table code');
   const enter = (event, data) => {
     if (!name.reportValidity()) return;
@@ -182,11 +313,14 @@ function home(text, form = true) {
   };
   show(h('h1', {}, 'Table Runners'), h('p', {}, text),
     form ? h('form', { onsubmit: (e) => (e.preventDefault(), enter(code ? 'join' : 'create', { code })) }, name, h('button', { className: 'main' }, code ? 'Sit down' : 'Start a table')) : null,
+    form && !code ? h('p', { className: 'or' }, 'or join a table') : null,
     form && !code ? h('form', { onsubmit: (e) => (e.preventDefault(), enter('join', { code: typed.value })) }, h('div', { className: 'row' }, typed, h('button', {}, 'Join'))) : null,
     !form ? h('button', { className: 'main', onclick: () => (location.href = '/') }, 'Start a new table') : null,
-    error, h('button', { onclick: () => $('rules').showModal() }, 'How to play'));
+    error, story(),
+    h('button', { onclick: () => rules() }, 'How to play'));
 }
-const welcome = () => home('Bet on runaway household objects. For 2 to 6 people, each on their own screen.');
+const story = () => h('ol', { className: 'story' }, [['🤫', 'Sneak a card', 'into the deck. Only you know which.'], ['🎟️', 'Bet twice', 'on the racers, or on how it all goes wrong.'], ['👊', 'Watch and meddle', 'with your gadget, and one mighty thump.'], ['🪙', 'Most coins', 'after three races wins the evening.']].map(([icon, big, small]) => h('li', {}, h('i', {}, icon), h('span', {}, h('b', {}, big), ` ${small}`))));
+const welcome = () => home('Four household objects race down the dinner table. You bet, and you cheat a little. For 2 to 6 people, each on their own screen.');
 
 function arrive() {
   $('offline').hidden = true;
@@ -201,10 +335,14 @@ function arrive() {
 socket.on('connect', arrive);
 if (socket.connected) arrive(); // it may have connected while the models were loading
 socket.on('disconnect', () => ($('offline').hidden = false));
+let leaving = false;
 socket.on('removed', () => {
-  code = state = null;
+  code = state = board = told = leader = null;
+  hush();
+  scene.reset();
   history.replaceState(null, '', '/');
-  welcome();
+  leaving ? welcome() : home('You are no longer at that table. Join another one, or start your own.');
+  leaving = false;
 });
 socket.on('react', ({ emoji, seat }) => {
   const el = h('span', { css: { left: `${10 + Math.random() * 75}%` } }, emoji, h('small', {}, state?.players[seat]?.name ?? ''));
@@ -213,65 +351,131 @@ socket.on('react', ({ emoji, seat }) => {
 });
 addEventListener('popstate', () => location.reload());
 
-$('help').onclick = () => $('rules').showModal();
+// How to play opens at the top, on the page that fits the moment.
+function rules(tab = { bet: 'betting', race: 'gadgets', plant: 'cards' }[state?.phase] ?? 'evening') {
+  document.querySelectorAll('#rules [data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  document.querySelectorAll('#rules section').forEach((s) => (s.hidden = s.id !== `rules-${tab}`));
+  if (!$('rules').open) $('rules').showModal();
+  $('rules').scrollTop = 0;
+}
+document.querySelectorAll('#rules [data-tab]').forEach((b) => (b.onclick = () => rules(b.dataset.tab)));
+$('rules-close').onclick = () => $('rules').close();
+$('rules').onclick = (e) => e.target === $('rules') && $('rules').close();
+$('help').onclick = () => rules();
 const muteIcon = () => {
   $('mute').textContent = muted() ? '🔇' : '🔊';
-  $('voice').textContent = announcer ? '📣' : '🤐';
+  $('mute').setAttribute('aria-pressed', !muted());
+  $('voice').textContent = announcing() ? '📣' : '🤐';
+  $('voice').setAttribute('aria-pressed', announcing());
 };
-$('voice').onclick = () => {
-  announcer = !announcer;
-  localStorage.setItem('announcer', announcer ? '1' : '0');
-  if (!announcer) speechSynthesis?.cancel();
+$('voice').onclick = () => (toggleAnnouncer(), muteIcon());
+$('mute').onclick = () => {
+  if (toggleMute()) hush();
   muteIcon();
 };
-$('mute').onclick = () => (toggleMute(), muteIcon());
 muteIcon();
-$('leave').onclick = () => confirm('Leave this table? A bot takes over your seat.') && socket.emit('leave');
+$('leave').onclick = () => confirm(state?.phase === 'lobby' ? 'Leave this table?' : 'Leave this table? A bot takes over your seat.') && ((leaving = true), socket.emit('leave'));
 
 /* ---------- The table ---------- */
 
+let clockEnds = 0;
+let partyDue = false;
+let chosen = null; // the card about to be sneaked in
+let tab = 'racers'; // which bets a phone is showing
 socket.on('state', (next) => {
   const before = state;
   state = next;
-  if (next.phase !== 'lobby' && before && next.phase === 'bet' && next.turn === next.me && before.turn !== next.me) play('coin');
+  clockEnds = performance.now() + next.clock;
+  if (before?.phase !== next.phase || before?.raceNo !== next.raceNo) enter(before);
   if (!next.race) return render();
-  const shown = scene.sync(next.raceNo, next.race);
+  if (next.phase === 'bet') betNews(before);
+  if (next.phase === 'payout' && before?.phase === 'race') partyDue = true;
+  // The coins go along with the race, so they change when the card has been played, not before.
+  const race = { ...next.race, worth: Object.fromEntries(next.market.map((s) => [s.id, s.now ?? s.paid ?? 0])) };
+  if (next.phase === 'race' && next.race.seq === 0) (board = structuredClone(race.racers)), (told = race), (leader = null);
+  const shown = scene.sync(next.raceNo, race);
   render();
   if (next.phase === 'race' && next.race.seq === 0) scene.intro(next.raceNo);
   shown.then(() => {
-    if (state !== next) return;
+    if (scene.busy || !state) return;
     render();
-    if (next.phase === 'payout' && before?.phase === 'race') scene.party();
+    if (partyDue && state.phase === 'payout') {
+      partyDue = false;
+      if (state.race.racers.some((x) => !x.out)) scene.party();
+    }
   });
 });
+
+// A new part of the evening begins.
+function enter(before) {
+  const { phase } = state;
+  chosen = null;
+  aiming = sure = false;
+  tab = 'racers';
+  $('panel').scrollTop = 0;
+  if (phase === 'plant') announce('sneak', 1, 3000);
+  if (phase === 'bet' && before) announce('bet', 1, 2500);
+  if (phase === 'final') announce('champion', 2, 3000);
+  if (phase !== 'race') $('card').replaceChildren();
+  if (phase !== 'bet' && phase !== 'race') caption('');
+}
+
+// Say out loud what just happened in the betting, and whose turn it is now.
+function betNews(before) {
+  if (before?.phase === 'bet' && before.pick === state.pick) return;
+  const fresh = before?.phase === 'bet' ? state.market.find((s) => s.owner !== null && before.market.find((o) => o.id === s.id)?.owner === null) : null;
+  const news = fresh ? `${nameOf(fresh.owner)} bet on ${slipName(fresh)}. ` : '';
+  if (state.turn === state.me) {
+    play('coin');
+    announce('yourturn', 2, 2000);
+    flash('title', 1800, 'turn', h('b', {}, 'YOUR TURN!'), h('span', {}, `Choose bet ${state.round} of 2`));
+    caption(`${news}Now it is your turn!`, '', 'good');
+  } else caption(`${news}${state.players[state.turn].name} is choosing.`, turnsUntilMe());
+}
+function turnsUntilMe() {
+  const wait = state.order.slice(state.pick).indexOf(state.me);
+  return wait < 0 ? 'You have made both your bets.' : wait === 1 ? 'You are next!' : `${wait} turns until yours.`;
+}
+setInterval(() => {
+  const left = Math.ceil((clockEnds - performance.now()) / 1000);
+  document.querySelectorAll('.clock').forEach((el) => {
+    el.textContent = left <= 60 ? `⏱ ${Math.max(left, 0)}s` : '';
+    el.classList.toggle('hurry', left <= 15);
+  });
+}, 500);
 
 const isHost = () => state.host === state.me;
 const slipOf = (id) => state.market.find((s) => s.id === id);
 const slipName = (s) => (s.side ? SIDES[s.side][0] : NAMES[s.r]);
-const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+const signed = (n) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
 const nameOf = (i) => (i === state.me ? 'You' : state.players[i].name);
+const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const tone = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
 
-function roster(hold = false) {
-  return h('ul', { className: 'players' }, state.players.map((p, i) => h('li', { className: `${state.turn === i ? 'now' : ''} ${p.online ? '' : 'away'}` },
-    i === state.me ? 'You' : p.name, h('span', { className: 'coins' }, hold ? p.coins - p.gain : p.coins),
-    state.phase === 'plant' && p.planted ? '✓' : null, state.phase === 'payout' && !hold && p.ready ? '✓' : null)));
-}
+const roster = () => h('ul', { className: 'players' }, state.players.map((p, i) => h('li', { className: `${state.turn === i ? 'now' : ''} ${p.online ? '' : 'away'}` },
+  nameOf(i), h('span', { className: 'coins' }, p.coins), state.phase === 'plant' ? h('span', {}, p.planted ? '✓' : '…') : null)));
+const steps = (now) => h('ol', { className: 'steps', 'aria-label': 'This race' }, ['Sneak', 'Bet', 'Race'].map((t, i) => h('li', { className: i === now ? 'now' : i < now ? 'past' : '' }, `${i + 1}. ${t}`)));
+const stakes = () => (state.raceNo > 1 ? h('p', { className: 'stakes' }, `Race ${state.raceNo}: every win and loss is ${['', '', 'doubled', 'tripled'][state.raceNo]}. The numbers below already include it.`) : null);
+const foot = (...kids) => h('div', { className: 'foot' }, ...kids);
+const reacts = () => h('div', { className: 'reacts' }, REACTIONS.map((emoji) => h('button', { 'aria-label': `React ${emoji}`, onclick: () => socket.emit('react', { emoji }) }, emoji)));
 
 function render() {
   if (!state) return;
   const { phase } = state;
   const racing = phase === 'race' || (phase === 'payout' && scene.busy); // let the last card play out first
-  document.body.dataset.phase = phase;
+  document.body.dataset.phase = racing ? 'race' : phase;
   $('bar').hidden = false;
-  $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo} of ${state.races}${state.raceNo > 1 ? ` · pays ×${state.raceNo}` : ''}`;
+  $('board').hidden = !racing;
+  $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo}/${state.races}${state.raceNo > 1 ? ` · ×${state.raceNo}` : ''}`;
   scene.setMode(racing ? 'race' : phase === 'payout' || phase === 'final' ? 'podium' : 'line');
+  if (!racing && phase !== 'bet') caption('');
   if (!racing) $('card').replaceChildren();
   const night = phase === 'lobby' ? 0 : state.raceNo - 1;
   scene.setTheme(night);
   setSong(racing ? ['supper', 'storm', 'disco'][night] : 'lounge');
-  setBoost(racing && state.race.lap > 1 ? 26 : 0);
+  setBoost(racing && told?.lap > 1 ? 26 : 0);
   if (phase !== 'bet') scene.focus(null);
-  if (racing) return raceView();
+  if (racing) return drawBoard(), raceView();
   ({ lobby: lobbyView, bet: betView, plant: plantView, payout: payoutView, final: finalView })[phase]();
 }
 
@@ -282,96 +486,153 @@ function lobbyView() {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Table Runners', url: link });
       else {
         await navigator.clipboard.writeText(link);
-        call('Link copied.');
+        caption('Link copied. Send it to everyone!');
       }
     } catch { /* they closed the share sheet */ }
   };
-  show(h('div', { className: 'row' }, h('div', { className: 'grow' }, h('p', { className: 'soft' }, 'Table code'), h('div', { className: 'code' }, state.code), h('button', { onclick: share }, 'Share the link')),
-    h('img', { className: 'qr', src: `/qr/${state.code}`, alt: 'QR code to join this table' })),
-  h('ul', { className: 'players lobby' }, state.players.map((p, seat) => h('li', { className: p.online ? '' : 'away' }, h('span', { className: 'grow' }, p.name, seat === state.host ? ' (host)' : '', p.bot ? ' (bot)' : ''),
-    isHost() && seat !== state.me ? h('button', { onclick: () => send('lobby', { change: 'remove', seat }) }, 'Remove') : null))),
-  isHost()
-    ? [state.players.length < 6 ? h('button', { onclick: () => send('lobby', { change: 'bot' }) }, 'Add a bot') : null, h('p', {}), h('button', { className: 'main', disabled: state.players.length < 2, onclick: () => send('lobby', { change: 'start' }) }, state.players.length < 2 ? 'Waiting for company' : 'Start the first race')]
-    : h('p', {}, `Waiting for ${state.players[state.host]?.name} to start.`));
+  const few = state.players.length < 2;
+  const empty = Array.from({ length: 6 - state.players.length }, (_, i) => h('li', { className: 'empty' }, i ? 'Empty seat' : 'Scan the code to sit here'));
+  show(h('h2', {}, 'Who is coming to dinner?'),
+    h('div', { className: 'row invite' }, h('div', { className: 'grow' }, h('p', { className: 'soft' }, 'Table code'), h('div', { className: 'code' }, state.code), h('button', { onclick: share }, 'Share the link')),
+      h('img', { className: 'qr', src: `/qr/${state.code}`, alt: 'QR code to join this table' })),
+    h('ul', { className: 'seats' }, state.players.map((p, seat) => h('li', { className: p.online ? '' : 'away' }, h('span', { className: 'grow' }, h('b', {}, nameOf(seat)), h('small', {}, [seat === state.host && 'host', p.bot && 'bot', !p.online && 'away'].filter(Boolean).join(', '))),
+      isHost() && seat !== state.me ? h('button', { 'aria-label': `Remove ${p.name}`, onclick: () => send('lobby', { change: 'remove', seat }) }, '✕') : null)), empty),
+    story(),
+    isHost()
+      ? foot(state.players.length < 6 ? h('button', { onclick: () => send('lobby', { change: 'bot' }) }, 'Add a bot') : null, h('button', { className: 'main', disabled: few, onclick: () => send('lobby', { change: 'start' }) }, few ? 'Add 1 more player to start' : 'Start the first race'))
+      : foot(h('p', { className: 'waiting' }, `Waiting for ${state.players[state.host]?.name} to start.`)));
 }
 
-const payText = (pay) => pay.map(signed).join(' / ');
+/* ---------- 1. Sneak ---------- */
+
+const stats = (r) => {
+  const f = state.form[r];
+  return [h('span', {}, `👣 ${plural(f.steps, 'square')}`), h('span', {}, `↔ ${plural(f.veers, 'sidestep')}`), h('span', {}, `💫 ${plural(f.mishaps, 'mishap')}`)];
+};
+const guide = () => h('div', { className: 'guide' }, h('h3', {}, 'Already in the deck'), NAMES.map((name, r) => h('div', { className: 'form', css: { '--c': COLORS[r] } }, h('img', { src: scene.portraits[r], alt: '' }), h('div', {}, h('b', {}, name), h('span', { className: 'stats' }, stats(r))))),
+  h('p', { className: 'soft' }, `Plus ${state.wilds} wild cards that nobody can predict. The table is ${LENGTH} squares long and the deck is used up to twice.`));
+
+function plantView() {
+  if (state.planted) {
+    const left = state.players.filter((p) => !p.planted).map((p) => p.name);
+    return show(steps(0), h('h2', {}, 'Your card is in!'), h('div', { className: 'hand one' }, cardFace(state.planted)),
+      h('p', { className: 'waiting' }, `Waiting for ${list(left)}. `, h('span', { className: 'clock' })), h('p', { className: 'soft' }, 'Betting is next. You know something they don’t.'), roster(), guide());
+  }
+  const c = state.hand[chosen];
+  show(steps(0), h('h2', {}, 'Sneak a card into the deck'), h('p', {}, 'Pick one. It will turn up during the race, and only you know it is there. Then you place your bets.'),
+    h('div', { className: 'hand' }, state.hand.map((card, i) => cardFace(card, 'button', { 'aria-pressed': chosen === i, onclick: () => ((chosen = i), play('card'), render()) }))),
+    guide(), roster(),
+    foot(h('button', { className: 'main', disabled: !c, onclick: () => send('plant', { index: chosen }) }, c ? `Sneak in ${c.r === undefined ? '' : `${NAMES[c.r]}: `}${describe(c)[0]}` : 'Tap a card to choose it'), h('span', { className: 'clock' })));
+}
+
+/* ---------- 2. Bet ---------- */
+
+const cells = (pairs) => h('span', { className: 'cells' }, pairs.map(([label, n]) => h('span', {}, h('small', {}, label), h('b', { className: tone(n) }, signed(n * state.raceNo)))));
 function slipButton(s, mine) {
-  const label = s.side ? [h('b', {}, SIDES[s.side][0]), h('small', {}, SIDES[s.side][1]), `${signed(s.win)} / ${s.lose}`] : [payText(s.pay), h('small', {}, '1st / 2nd / 3rd / else')];
   const taken = s.owner !== null;
-  return h('button', { className: `slip ${s.side ? '' : `tier${s.tier}`}`, disabled: !mine || taken, onclick: () => send('bet', { id: s.id }) }, label, taken ? h('small', {}, `Taken: ${nameOf(s.owner)}`) : null);
+  const label = s.side
+    ? [h('b', {}, SIDES[s.side][0]), h('small', {}, taken ? `Taken by ${nameOf(s.owner)}` : SIDES[s.side][1]), cells([['Yes', s.win], ['No', s.lose]])]
+    : [h('small', { className: 'odds' }, ['Best slip', 'Second slip', 'Last slip'][s.tier]), cells([['1st', s.pay[0]], ['2nd', s.pay[1]], ['3rd', s.pay[2]], ['4th/off', s.pay[3]]])];
+  return h('button', { className: `slip ${s.side ? 'extra' : `tier${s.tier}`} ${taken ? 'taken' : ''}`, 'aria-label': `Bet on ${slipName(s)}`, disabled: !mine || taken, onclick: () => send('bet', { id: s.id }) }, label);
 }
 
 function betView() {
   const mine = state.turn === state.me;
+  const done = state.players[state.me].slips.map(slipOf);
+  const twice = mine && state.round === 1 && state.order[state.pick + 1] === state.me;
   const lineup = NAMES.map((name, r) => {
     const slips = state.market.filter((s) => s.r === r);
     const best = slips.find((s) => state.open.includes(s.id));
-    const f = state.form[r];
     const takers = slips.filter((s) => s.owner !== null).map((s) => nameOf(s.owner));
     return h('div', { className: 'racer', css: { '--c': COLORS[r] } }, h('button', { className: 'face', 'aria-label': `Look at ${name}`, onclick: () => scene.focus(r), onpointerenter: (e) => e.pointerType === 'mouse' && scene.focus(r) }, h('img', { src: scene.portraits[r], alt: '' })),
-      h('div', {}, h('b', {}, name), h('span', { className: 'soft' }, `${f.steps} steps, ${f.veers} veer${f.veers === 1 ? '' : 's'}, ${f.mishaps} mishap${f.mishaps === 1 ? '' : 's'}`), takers.length ? h('span', { className: 'takers' }, `Backed by ${takers.join(', ')}`) : null),
-      best ? slipButton(best, mine) : h('span', { className: 'soft' }, 'Sold out'));
+      h('div', { className: 'who' }, h('b', {}, name), h('span', { className: 'stats' }, stats(r)), takers.length ? h('span', { className: 'takers' }, `Backed by ${list(takers)}`) : null),
+      best ? slipButton(best, mine) : h('span', { className: 'gone' }, 'All 3 slips taken'));
   });
-  show(h('h2', {}, mine ? `Your pick: take slip ${state.round} of 2` : `${state.players[state.turn].name} is choosing slip ${state.round} of 2`), roster(),
-    state.planted ? h('p', { className: 'soft' }, `Your secret card: ${state.planted.r === undefined ? '' : `${NAMES[state.planted.r]}, `}${describe(state.planted).join(', ')}.`) : h('p', { className: 'soft' }, 'The numbers show what is in the race deck for each racer. Next you all sneak in one more card.'),
-    lineup, h('div', { className: 'sides' }, state.market.filter((s) => s.side).map((s) => slipButton(s, mine))));
+  const secret = state.planted;
+  show(steps(1), h('div', { className: 'row' }, h('h2', { className: 'grow' }, mine ? `Your turn: bet ${state.round} of 2` : `${state.players[state.turn].name} is choosing`), h('span', { className: 'clock' })),
+    h('ol', { className: 'turns', 'aria-label': 'Betting order' }, state.order.map((seat, i) => h('li', { className: `${i === state.pick ? 'now' : i < state.pick ? 'past' : ''} ${seat === state.me ? 'me' : ''}` }, nameOf(seat)))),
+    twice ? h('p', { className: 'soft' }, 'The order turns round after this, so you bet twice in a row.') : null,
+    secret ? h('p', { className: 'secret' }, h('b', {}, '🤫 Your secret card: '), `${secret.r === undefined ? '' : `${NAMES[secret.r]}, `}${describe(secret).join(': ')}.`) : null,
+    done.length ? h('p', { className: 'secret bets' }, h('b', {}, '🎟️ You bet on: '), `${list(done.map(slipName))}.`) : null,
+    stakes(),
+    h('div', { className: 'tabs' }, [['racers', 'Racers'], ['sides', 'Side bets']].map(([id, text]) => h('button', { 'aria-pressed': tab === id, onclick: () => ((tab = id), render()) }, text))),
+    h('div', { className: `pane ${tab === 'racers' ? 'open' : ''}` }, h('p', { className: 'soft' }, `First to ${LENGTH} squares wins. These counts are each racer’s cards in the deck, not counting the ${state.players.length} secret ones.`), lineup),
+    h('div', { className: `pane ${tab === 'sides' ? 'open' : ''}` }, h('h3', {}, 'Or bet on how the race goes'), h('div', { className: 'sides' }, state.market.filter((s) => s.side).map((s) => slipButton(s, mine)))),
+    roster());
 }
 
-function plantView() {
-  const slips = state.players[state.me].slips.map(slipOf);
-  if (state.planted) {
-    const left = state.players.filter((p) => !p.planted).map((p) => p.name);
-    return show(h('h2', {}, 'Your card is in the deck'), roster(), h('p', {}, `Waiting for ${left.join(', ')}.`));
-  }
-  show(h('h2', {}, 'Sneak one card into the race'), h('p', { className: 'soft' }, `Nobody will know it was you. You backed: ${slips.map(slipName).join(', ')}.`),
-    h('div', { className: 'hand' }, state.hand.map((c, index) => cardFace(c, 'button', { onclick: () => send('plant', { index }) }))), roster());
-}
+/* ---------- 3. Race ---------- */
 
-const slipRow = (s, value) => h('div', { css: { '--c': COLORS[s.r] ?? '#2f5d5a' } }, s.side ? null : h('img', { src: scene.portraits[s.r], alt: '' }),
-  h('span', { className: 'grow' }, h('b', {}, slipName(s)), h('small', { className: 'takers' }, s.side ? SIDES[s.side][1] : payText(s.pay))), h('b', { className: value >= 0 ? 'up' : 'down' }, signed(value)));
-const mySlips = () => h('div', { className: 'mine' }, state.players[state.me].slips.map(slipOf).map((s) => slipRow(s, s.paid)));
-const reacts = () => h('div', { className: 'reacts' }, REACTIONS.map((emoji) => h('button', { 'aria-label': `React ${emoji}`, onclick: () => socket.emit('react', { emoji }) }, emoji)));
+const worth = (s) => (told?.seq ? told.worth?.[s.id] ?? 0 : 0);
+const slipRow = (s) => h('div', { css: { '--c': COLORS[s.r] ?? '#2f5d5a' } }, s.side ? h('i', {}, '🎲') : h('img', { src: scene.portraits[s.r], alt: '' }),
+  h('span', { className: 'grow' }, h('b', {}, slipName(s)), h('small', { className: 'takers' }, s.side ? SIDES[s.side][1] : s.pay.map((n, i) => `${ORDINAL[i]} ${signed(n * state.raceNo)}`).join('  '))), h('b', { className: tone(worth(s)) }, signed(worth(s))));
 
 let aiming = false;
+let sure = false; // the thump is once a game, so it asks twice
 function raceView() {
+  if (!state?.race || !told || !board) return;
   const me = state.players[state.me];
-  const { race } = state;
-  const live = state.phase === 'race';
-  if (!me || !state.gadget) aiming = false;
+  const live = state.phase === 'race' && state.race.seq > 0;
+  if (!state.gadget || !live) aiming = false;
   const mine = me.slips.map(slipOf);
-  const total = mine.reduce((n, s) => n + (s.now ?? 0), 0);
-  const running = NAMES.map((_, r) => r).filter((r) => !race.racers[r].out && !race.racers[r].place);
-  const waiting = state.queued.map((q) => `${nameOf(q.seat)}: ${q.kind === 'thump' ? 'thump' : GADGETS[q.kind][1].toLowerCase()}`);
+  const total = mine.reduce((n, s) => n + worth(s), 0);
+  const running = NAMES.map((_, r) => r).filter((r) => !board[r].out && !board[r].place);
+  const waiting = state.queued.map((q) => `${nameOf(q.seat)}: ${q.kind === 'thump' ? 'a thump' : `${GADGETS[q.kind][1].toLowerCase()} on ${NAMES[q.target]}`}`);
   const [icon, name, text] = GADGETS[state.gadget] ?? [];
-  const tools = h('div', { className: 'tools' },
-    state.gadget
-      ? h('button', { className: `gadget ${aiming ? 'armed' : ''}`, disabled: !live || !race.seq, onclick: () => ((aiming = !aiming), play('coin'), raceView()) }, h('i', {}, icon), h('span', {}, h('b', {}, name), h('small', {}, aiming ? 'Now pick a racer' : text)))
-      : h('div', { className: 'gadget spent' }, h('span', {}, 'Gadget used. You get a new one next race.')),
-    aiming ? h('div', { className: 'targets' }, running.map((r) => h('button', { css: { '--c': COLORS[r] }, 'aria-label': `Fire at ${NAMES[r]}`, onclick: () => ((aiming = false), send('fire', { target: r })) }, h('img', { src: scene.portraits[r], alt: '' }), h('small', {}, NAMES[r])))) : null,
-    me.thump ? h('b', {}, 'Thump the table toward the…') : null,
-    me.thump ? h('div', { className: 'row' }, [1, -1].map((d) => h('button', { className: 'thump', disabled: !live || !race.seq, onclick: () => send('thump', { d }) }, d > 0 ? `⬅ 👊 ${side(d)}` : `${side(d)} 👊 ➡`))) : h('p', { className: 'soft' }, 'You have used your thump.'));
-  show(h('div', { className: 'row' }, h('h2', { className: 'grow' }, race.seq ? (race.lap > 1 ? 'Sugar rush!' : 'They are off!') : 'Meet the runners'), h('span', { className: 'left' }, `${race.left} cards`)),
-    waiting.length ? h('p', { className: 'next' }, `Up next: ${waiting.join(', ')}`) : null,
-    tools, h('div', { className: 'row live' }, h('b', { className: 'grow' }, 'If it ended now'), h('b', { className: total >= 0 ? 'up' : 'down' }, signed(total))),
-    h('div', { className: 'mine' }, mine.map((s) => slipRow(s, s.now ?? 0))), reacts(), roster(true));
+  const early = live ? null : h('p', { className: 'soft' }, state.phase === 'race' ? 'You can meddle as soon as the first card is turned.' : 'The last card is being played.');
+  const gadget = state.gadget
+    ? h('button', { className: `gadget ${aiming ? 'armed' : ''}`, disabled: !live, onclick: () => ((aiming = !aiming), (sure = false), play('coin'), raceView()) }, h('i', {}, icon), h('span', {}, h('small', {}, aiming ? 'Who gets it?' : 'Your gadget, once this race'), h('b', {}, name), h('small', {}, text)), h('strong', {}, aiming ? 'Cancel' : 'Use it'))
+    : h('p', { className: 'spent' }, `Gadget used.${state.raceNo < state.races ? ' You get a new one next race.' : ''}`);
+  const thumps = me.thump
+    ? h('div', { className: 'thumps' }, h('p', {}, h('b', {}, 'Thump the table, once all game. '), 'Everyone slides 1 lane.'), h('div', { className: 'row' }, [1, -1].map((d) => h('button', { className: `thump ${sure === d ? 'sure' : ''}`, disabled: !live, onclick: () => (sure === d ? ((sure = false), send('thump', { d })) : ((sure = d), raceView())) },
+      sure === d ? `Sure? ${d > 0 ? '⬅' : ''} Thump! ${d < 0 ? '➡' : ''}` : d > 0 ? `⬅ To the ${side(d)}` : `To the ${side(d)} ➡`))))
+    : h('p', { className: 'spent' }, 'You have used your thump for this evening.');
+  const rows = state.players.map((p, i) => {
+    const slips = p.slips.map(slipOf);
+    const before = p.coins - (state.phase === 'payout' ? p.gain : 0);
+    return { i, slips, before, after: Math.max(0, before + slips.reduce((n, s) => n + worth(s), 0)) };
+  }).sort((a, b) => b.after - a.after);
+  show(h('div', { className: 'deck' }, h('b', {}, told.seq || live ? (told.lap > 1 ? 'Last time through the deck' : 'First time through the deck') : 'Get ready'), h('span', {}, `${plural(told.left, 'card')} left`), h('progress', { max: told.total ?? 1, value: told.left, 'aria-label': 'Cards left' })),
+    waiting.length ? h('p', { className: 'next' }, `Up next: ${waiting.join(' · ')}`) : null,
+    h('div', { className: 'tools' }, early, gadget, aiming ? h('div', { className: 'targets' }, running.map((r) => h('button', { css: { '--c': COLORS[r] }, 'aria-label': `Use it on ${NAMES[r]}`, onclick: () => ((aiming = false), send('fire', { target: r })) }, h('img', { src: scene.portraits[r], alt: '' }), h('small', {}, NAMES[r])))) : thumps),
+    h('div', { className: 'row live' }, h('h3', { className: 'grow' }, 'Your bets, if it ended now'), h('b', { className: tone(total) }, signed(total))),
+    h('div', { className: 'mine' }, mine.map(slipRow)),
+    h('h3', {}, 'Everyone, if it ended now'),
+    h('ul', { className: 'rivals' }, rows.map(({ i, slips, before, after }) => h('li', { className: i === state.me ? 'me' : '' }, h('span', { className: 'grow' }, h('b', {}, nameOf(i)), h('small', {}, slips.map(slipName).join(', '))), h('span', { className: 'coins' }, `${before} → `, h('b', { className: tone(after - before) }, after))))),
+    reacts());
 }
 
+/* ---------- Afterwards ---------- */
+
+function whyOver() {
+  const { racers, served } = state.race;
+  if (racers.filter((x) => x.place).length >= 3) return 'Three racers finished, so the race was over.';
+  if (racers.every((x) => x.out || x.place)) return racers.some((x) => x.place) ? 'Nobody was left on the table.' : 'Everybody fell off the table!';
+  return served ? 'The cards ran out, so the rest were placed by how far they got.' : '';
+}
 function payoutView() {
   const me = state.players[state.me];
-  const last = state.raceNo >= state.races;
   const waiting = state.players.filter((p) => !p.ready).map((p) => p.name);
-  show(h('h2', {}, me.gain > 0 ? `You won ${me.gain} coins` : me.gain < 0 ? `You lost ${-me.gain} coins` : 'You broke even'),
-    h('ol', { className: 'order' }, state.result.map((r, i) => h('li', {}, h('img', { src: scene.portraits[r], alt: '' }), h('br'), state.race.racers[r].out ? 'Fell off' : `${i + 1}. ${NAMES[r]}`))),
-    mySlips(),
-    h('table', {}, h('tbody', {}, state.players.map((p) => h('tr', {}, h('td', {}, p.name, h('span', { className: 'takers' }, p.slips.map(slipOf).map((s) => `${slipName(s)} ${signed(s.paid)}`).join(', '))), h('td', { className: p.gain < 0 ? 'down' : 'up' }, signed(p.gain)), h('td', {}, h('span', { className: 'coins' }, p.coins)))))),
-    h('button', { className: 'main', disabled: me.ready, onclick: () => send('ready') }, me.ready ? `Waiting for ${waiting.join(', ')}` : last ? 'See who won' : 'Next race'), reacts());
+  const cut = me.raw < me.gain; // saved by the floor of zero
+  const head = me.gain > 0 ? `You won ${plural(me.gain, 'coin')}!` : me.gain < 0 ? `You lost ${plural(-me.gain, 'coin')}` : cut ? 'Your bets lost, but you had nothing left to lose' : 'You broke even';
+  show(h('h2', {}, head), cut ? h('p', { className: 'soft' }, `Your bets came to ${signed(me.raw)}, but nobody can go below zero.`) : null, h('p', {}, whyOver()),
+    h('ol', { className: 'order' }, state.result.map((r, i) => {
+      const x = state.race.racers[r];
+      return h('li', { css: { '--c': COLORS[r] }, className: x.out ? 'out' : '' }, h('b', { className: 'spot' }, x.out ? '✕' : ORDINAL[i]), h('img', { src: scene.portraits[r], alt: '' }), h('span', {}, h('b', {}, NAMES[r]), h('small', {}, x.out ? 'Fell off' : x.place ? 'Finished' : `${plural(LENGTH - x.y, 'square')} short`)));
+    })),
+    h('h3', {}, 'Who won what'),
+    h('ul', { className: 'rivals' }, state.players.map((p, i) => h('li', { className: i === state.me ? 'me' : '' }, h('span', { className: 'grow' }, h('b', {}, nameOf(i)), h('small', {}, p.slips.map(slipOf).map((s) => `${slipName(s)} ${signed(s.paid)}`).join(', '), p.raw < p.gain ? ' (stopped at 0)' : '')), h('b', { className: tone(p.gain) }, signed(p.gain)), h('span', { className: 'coins' }, p.coins)))),
+    reacts(), foot(h('button', { className: 'main', disabled: me.ready, onclick: () => send('ready') }, me.ready ? `Waiting for ${list(waiting)}` : state.raceNo >= state.races ? 'See who won the evening' : `On to race ${state.raceNo + 1}`), h('span', { className: 'clock' })));
 }
 
 function finalView() {
-  const order = [...state.players].sort((a, b) => b.coins - a.coins);
-  const winners = order.filter((p) => p.coins === order[0].coins).map((p) => p.name);
-  show(h('h1', {}, `${winners.join(' and ')} ${winners.length > 1 ? 'win' : 'wins'}!`),
-    h('table', {}, h('tbody', {}, order.map((p) => h('tr', {}, h('td', {}, `${1 + order.filter((q) => q.coins > p.coins).length}. ${p.name}`), h('td', {}, h('span', { className: 'coins' }, p.coins)))))),
-    isHost() ? h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again') : h('p', {}, `${state.players[state.host]?.name} can start another game.`), reacts());
+  const order = state.players.map((p, i) => ({ ...p, i })).sort((a, b) => b.coins - a.coins);
+  const winners = order.filter((p) => p.coins === order[0].coins).map((p) => nameOf(p.i));
+  const { best } = state;
+  show(h('h1', {}, `${list(winners)} ${winners.length > 1 || winners[0] === 'You' ? 'win' : 'wins'}!`),
+    h('table', {}, h('thead', {}, h('tr', {}, ['', 'Race 1', 'Race 2', 'Race 3', 'Coins'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, order.map((p) => h('tr', { className: p.i === state.me ? 'me' : '' }, h('td', {}, `${1 + order.filter((q) => q.coins > p.coins).length}. ${nameOf(p.i)}`), p.history.map((n) => h('td', { className: tone(n) }, signed(n))), h('td', {}, h('span', { className: 'coins' }, p.coins)))))),
+    best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${nameOf(best.seat)}, ${slipName(best)} in race ${best.raceNo}, ${signed(best.paid)}.`) : null,
+    h('p', { className: 'soft' }, 'Everybody started with 5 coins.'), reacts(),
+    foot(isHost() ? h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again') : h('p', { className: 'waiting' }, `${state.players[state.host]?.name} can start another game.`)));
 }

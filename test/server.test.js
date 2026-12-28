@@ -58,3 +58,17 @@ test('a family of five plays a whole game, with one dropout and one reconnect', 
   await ask(s[0], 'lobby', { change: 'open' });
   await until(() => s[3].state.phase === 'lobby');
 });
+
+test('a player who sits still is helped along', { timeout: 20000 }, async (t) => {
+  const port = 34892;
+  const server = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], { env: { ...process.env, PORT: port, PACE: '0.002', TURN_MS: '150' } });
+  const s = io(`http://localhost:${port}`, { forceNew: true, autoConnect: false });
+  t.after(() => (s.close(), server.kill()));
+  await once(server.stdout, 'data');
+  s.connect();
+  s.on('state', (v) => (s.state = v));
+  await ask(s, 'create', { name: 'Ann', token: 'a'.repeat(32) });
+  await ask(s, 'lobby', { change: 'bot' });
+  await ask(s, 'lobby', { change: 'start' });
+  await until(() => s.state?.phase === 'final', 'the end without touching anything');
+});

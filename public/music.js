@@ -1,5 +1,6 @@
 // An original little band, played live: every bar is made up on the spot from a scale and a chord loop.
 import { audio, muted } from './sound.js';
+import { speaking } from './voice.js';
 
 const SONGS = {
   lounge: { bpm: 92, root: 50, chords: [[0, 4, 7, 11], [9, 12, 16, 19], [2, 5, 9, 12], [7, 11, 14, 17]], scale: [0, 2, 4, 7, 9], swing: 0.3, lead: 'triangle', drums: 'brush', level: 1.5 },
@@ -125,7 +126,7 @@ setInterval(() => {
     bus.connect(squeeze).connect(ctx.destination);
     next = ctx.currentTime + 0.1;
   }
-  bus.gain.setTargetAtTime(muted() || document.hidden ? 0 : song.level, ctx.currentTime, 0.12);
+  bus.gain.setTargetAtTime(muted() || document.hidden ? 0 : song.level * (speaking() ? 0.4 : 1), ctx.currentTime, 0.12);
   if (next < ctx.currentTime - 0.3) next = ctx.currentTime + 0.05;
   while (next < ctx.currentTime + 0.12) {
     const sixteenth = 60 / (song.bpm + boost) / 4;

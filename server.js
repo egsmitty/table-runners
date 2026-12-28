@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import * as rules from './game.js';
 import { BOT_NAMES, choosePlant, chooseSlip, chooseStunt } from './bot.js';
-import { INTRO, REVEAL, showTime } from './public/shared.js';
+import { introTime, showTime } from './public/shared.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 200;
 const IDLE_MS = 6 * 60 * 60 * 1000;
 const AWAY_MS = Number(process.env.AWAY_MS) || 30_000; // then a bot plays for them until they return
+const TURN_MS = Number(process.env.TURN_MS) || 90_000; // nobody can hold up the table for longer than this
+const EMPTY_MS = 45 * 60 * 1000; // a table with nobody at it
 const PACE = Number(process.env.PACE) || 1; // tests speed everything up
 const REACTIONS = ['😂', '😱', '😭', '🎉', '🐈'];
 
@@ -60,10 +62,11 @@ const absent = (room, p) => p.bot || awayFor(room, p) >= AWAY_MS;
 
 function sync(room) {
   room.touched = Date.now();
-  const { players } = room.game;
+  const { players, phase, raceNo, pick } = room.game;
+  const left = room.turn === `${raceNo}-${phase}-${pick}` ? Math.max(room.turnEnds - Date.now(), 0) : TURN_MS;
   const ctx = { online: players.map((p) => p.bot || isOnline(room, p.id)), host: seatOf(room, room.host) };
   players.forEach((p, seat) => {
-    if (!p.bot) io.to(channel(room, p.id)).emit('state', { code: room.code, ...rules.viewFor(room.game, seat, ctx) });
+    if (!p.bot) io.to(channel(room, p.id)).emit('state', { code: room.code, clock: left, ...rules.viewFor(room.game, seat, ctx) });
   });
 }
 
@@ -96,7 +99,7 @@ function schedule(room) {
     const key = `${game.raceNo}-${game.race.seq}`;
     if (room.shown !== key) {
       room.shown = key;
-      room.nextAt = Date.now() + (game.race.seq ? REVEAL + showTime(game.race.events) + 450 : INTRO) * PACE;
+      room.nextAt = Date.now() + (game.race.seq ? showTime(game.race) : introTime(game.raceNo)) * PACE;
     }
     return later(Math.max(room.nextAt - Date.now(), 0), () => {
       const idle = game.players.filter((p) => absent(room, p));
@@ -112,10 +115,16 @@ function schedule(room) {
   const waiting = game.phase === 'bet' ? [game.players[rules.turnOf(game)]]
     : game.phase === 'plant' ? game.players.filter((p) => !p.planted)
     : game.phase === 'payout' ? game.players.filter((p) => !p.ready) : [];
-  const p = waiting.find((q) => absent(room, q));
+  // Whoever is still thinking when the time is up gets a hand from a bot.
+  const turn = `${game.raceNo}-${game.phase}-${game.pick}`;
+  if (room.turn !== turn) Object.assign(room, { turn, turnEnds: Date.now() + TURN_MS });
+  const late = Date.now() >= room.turnEnds;
+  const p = waiting.find((q) => late || absent(room, q));
   if (!p) {
+    const clock = waiting.length ? Math.max(room.turnEnds - Date.now(), 0) + 20 : Infinity;
     const gone = waiting.concat(game.players.filter((q) => q.id === room.host)).map((q) => awayFor(room, q)).filter(Boolean);
-    if (gone.length) later(Math.max(AWAY_MS - Math.max(...gone), 0) + 50, () => {});
+    const next = Math.min(clock, gone.length ? Math.max(AWAY_MS - Math.max(...gone), 0) + 50 : Infinity);
+    if (next < Infinity) later(next, () => {});
     return;
   }
   const seat = game.players.indexOf(p);
@@ -145,12 +154,14 @@ io.on('connection', (socket) => {
     room = r;
     me = id;
     socket.join(channel(r, id));
+    r.away.delete(id);
     update(r);
   };
 
   on('create', ({ name, token }, reply) => {
     name = cleanName(name);
     if (!name || !validToken(token)) return reply({ error: 'Enter your name first.' });
+    if (room?.game.phase === 'lobby' && room.host === me && people(room).length === 1) close(room); // one empty lobby each
     if (rooms.size >= MAX_ROOMS) return reply({ error: 'Every table is taken. Try again later.' });
     const r = { code: newCode(), game: rules.createGame(), host: token, away: new Map(), touched: Date.now() };
     rooms.set(r.code, r);
@@ -196,7 +207,7 @@ io.on('connection', (socket) => {
       const free = BOT_NAMES.filter((n) => !game.players.some((q) => q.name === n));
       rules.addPlayer(game, `bot-${randomBytes(6).toString('hex')}`, free[randomInt(free.length)], true);
     }
-    if (change === 'remove' && p && p.id !== me) {
+    if (change === 'remove' && Number.isInteger(seat) && p && p.id !== me) {
       game.players.splice(seat, 1);
       io.to(channel(room, p.id)).emit('removed');
       io.in(channel(room, p.id)).socketsLeave(channel(room, p.id));
@@ -233,11 +244,19 @@ io.on('connection', (socket) => {
     if (!REACTIONS.includes(emoji)) return;
     for (const p of people(room)) io.to(channel(room, p.id)).emit('react', { emoji, seat });
   });
-  socket.on('disconnect', () => room && update(room));
+  socket.on('disconnect', () => {
+    if (!room) return;
+    const p = room.game.players[seatOf(room, me)];
+    if (p) awayFor(room, p); // the clock starts now, not when their turn comes
+    update(room);
+  });
 });
 
 setInterval(() => {
-  for (const r of rooms.values()) if (Date.now() - r.touched > IDLE_MS) close(r);
-}, 10 * 60 * 1000).unref();
+  for (const r of rooms.values()) {
+    if (people(r).some((p) => isOnline(r, p.id))) r.seen = Date.now();
+    if (Date.now() - r.touched > IDLE_MS || Date.now() - (r.seen ?? r.touched) > EMPTY_MS) close(r);
+  }
+}, 5 * 60 * 1000).unref();
 
 http.listen(PORT, () => console.log(`Table Runners is on http://localhost:${PORT}`));

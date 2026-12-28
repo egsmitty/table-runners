@@ -6,7 +6,6 @@ export const audio = () => ctx;
 export function toggleMute() {
   off = !off;
   localStorage.setItem('muted', off ? '1' : '0');
-  if (off) speechSynthesis?.cancel();
   return off;
 }
 // Browsers only allow sound after a real tap, click or key, and phones count the release, not the press.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../game.js';
+import { applyEvent, SHOW } from '../public/shared.js';
 import { choosePlant, chooseSlip } from '../bot.js';
 
 const stacked = (...cards) => ({ ...g.newRace(cards), deck: [...cards].reverse() });
@@ -49,8 +50,10 @@ test('thumping while the deck waits to be shuffled is safe', () => {
 test('gadgets: cork, pepper, honey and the switch', () => {
   const game = newGame(4);
   game.phase = 'race';
+  assert.ok(g.fire(game, 0, 0), 'not before the first card');
   game.race = stacked(...Array.from({ length: 9 }, () => ({ k: 'go', r: 3, n: 1 })));
   const { racers } = game.race;
+  game.race.seq = 1;
   ['cork', 'pepper', 'honey', 'switch'].forEach((k, i) => (game.players[i].gadget = k));
   assert.equal(g.fire(game, 0, 0), null);
   assert.ok(g.fire(game, 0, 0), 'one each');
@@ -82,6 +85,20 @@ test('jelly bounces, honey survives a tilt, and the second lap is a sugar rush',
   assert.equal(race.events[0].e, 'rush');
 });
 
+test('the page can replay every event and end up exactly where the rules did', () => {
+  for (let t = 0; t < 300; t++) {
+    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn'][i % 2], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'jelly', 'rocket', 'lazy', 'yank', 'tilt'][i % 8], d: 1 }][i % 5 % 4]));
+    while (!race.over) {
+      const copy = structuredClone(race.racers);
+      g.flip(race);
+      race.events.forEach((ev) => applyEvent(copy, ev));
+      copy.forEach((x, i) => assert.deepEqual([x.lane, x.y, x.dir, x.down, x.stuck, Boolean(x.out), x.place], (({ lane, y, dir, down, stuck, out, place }) => [lane, y, dir, down, stuck, Boolean(out), place])(race.racers[i]), JSON.stringify(race.events)));
+      for (const { e } of race.events) assert.ok(e in SHOW, `${e} needs a length`);
+    }
+    assert.equal(race.events.at(-1).e, 'end');
+  }
+});
+
 function newGame(n) {
   const game = g.createGame();
   for (let i = 0; i < n; i++) g.addPlayer(game, `${i}`, `P${i}`);
@@ -91,15 +108,21 @@ function newGame(n) {
 
 test('secrets stay secret, and turns are enforced', () => {
   const game = newGame(5);
+  assert.equal(game.phase, 'plant');
+  assert.ok(g.bet(game, 0, 'r0-0'), 'cards go in before bets');
+  g.plant(game, 0, 1);
+  const secret = g.viewFor(game, 1);
+  assert.ok(secret.players[0].planted && secret.planted === null);
+  assert.deepEqual(secret.form, g.formGuide(game.deck), 'the public counts leave the secret cards out');
+  for (let i = 1; i < 5; i++) g.plant(game, i, 0);
+  assert.equal(game.phase, 'bet');
   assert.ok(g.bet(game, (g.turnOf(game) + 1) % 5, 'r0-0'));
   assert.ok(g.bet(game, g.turnOf(game), 'r0-1'), 'the best slip goes first');
   for (let i = 0; i < 5; i++) assert.equal(g.bet(game, g.turnOf(game), `r${i % 4}-${i >> 2}`), null);
-  assert.equal(game.phase, 'plant');
-  g.plant(game, 0, 1);
+  assert.equal(game.phase, 'bet', 'a second round of bets');
   const view = g.viewFor(game, 1);
   assert.equal(view.players[0].planted, true);
   assert.ok(!('hand' in view.players[0]) && !('deck' in view) && !('deck' in view.race) && !('all' in view.race));
-  assert.equal(view.planted, null);
 });
 
 test('200 whole games with 2 to 6 players end properly', () => {

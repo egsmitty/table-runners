@@ -3,12 +3,56 @@ export const LANES = 6;
 export const LENGTH = 11; // reach this row and you are over the finish line
 export const RACERS = ['Dame Dribble', 'Prickly Keith', 'Popsworth', 'Admiral Squeak'];
 
-// How long each thing takes on screen, in milliseconds.
-export const REVEAL = 900;
-export const INTRO = 11_500;
+// How long each thing takes on screen, in milliseconds. First everyone gets to read the card.
+export const REVEAL = 1500;
+export const STUNT = 2000; // a gadget or a thump: who did it, and to whom
+const REST = 350;
 export const SHOW = {
-  move: 270, shove: 230, fall: 2300, finish: 1500, topple: 480, rise: 420, turn: 520, slip: 650, dud: 450, stuck: 700,
-  bell: 900, gravy: 260, jelly: 260, bounce: 620, tilt: 950, slide: 0, cat: 1700, rush: 1700,
-  cork: 1700, sneeze: 1500, swap: 1900, honey: 1200, lazy: 1500, yank: 1300, fizzle: 500,
+  move: 300, shove: 300, fall: 3200, finish: 1900, topple: 1200, rise: 1000, turn: 1100, slip: 700, dud: 900, stuck: 1100,
+  bell: 900, gravy: 320, jelly: 320, bounce: 720, tilt: 950, slide: 0, cat: 1700, rush: 2300,
+  cork: 1700, sneeze: 1500, swap: 1900, honey: 1200, lazy: 1500, yank: 1700, fizzle: 1100, spared: 1100, end: 2600,
 };
-export const showTime = (events) => events.reduce((ms, { e }) => ms + (SHOW[e] ?? 0), 0);
+export const revealTime = (card) => (card?.stunt ? STUNT : REVEAL);
+export const showTime = ({ events, card }) => events.reduce((ms, { e }) => ms + (SHOW[e] ?? 0), revealTime(card)) + REST;
+
+// Before a race: the title, everybody's entrance (first race only), and 3, 2, 1.
+export const TITLE = [3300, 4000, 4000];
+export const ENTRANCE = 3100;
+export const introTime = (raceNo) => TITLE[raceNo - 1] + (raceNo === 1 ? RACERS.length * ENTRANCE : 0) + 2800;
+
+// Best to worst: finishers, then whoever is still on the table by distance, then the last to fall.
+export function ranking({ racers }) {
+  const score = (x) => (x.place ? 1000 - x.place : x.out ? x.out - 100 : x.y * 10 + (x.down ? 0 : 5) - Math.abs(x.lane - 2.5));
+  return racers.map((_, i) => i).sort((a, b) => score(racers[b]) - score(racers[a]) || a - b);
+}
+
+// Replay one event onto a copy of the racers, so the page only ever shows what has already been acted out.
+export function applyEvent(racers, ev) {
+  const x = racers[ev.i];
+  const put = (o, to) => Object.assign(o, { lane: to.lane, y: to.y });
+  const acts = {
+    move() {
+      for (const p of [ev, ...(ev.pushed ?? [])]) Object.assign(put(racers[p.i], p), { stuck: 0 });
+    },
+    fall: () => (x.out ||= 1 + racers.filter((o) => o.out).length),
+    finish: () => (x.place = ev.place),
+    topple: () => (x.down = true),
+    yank: () => ev.hits.forEach((i) => (racers[i].down = true)),
+    rise: () => (x.down = false),
+    turn: () => (x.dir = ev.dir),
+    stuck: () => (x.stuck = ev.left),
+    honey: () => (x.stuck = 2),
+    cork: () => Object.assign(put(x, ev), { down: false, stuck: 0 }),
+    slide: () => put(x, ev),
+    lazy: () => ev.to.forEach((to, i) => to && Object.assign(put(racers[i], to), { stuck: 0 })),
+    swap() {
+      const o = racers[ev.j];
+      const spot = { lane: x.lane, y: x.y };
+      Object.assign(put(x, o), { stuck: 0 });
+      Object.assign(put(o, spot), { stuck: 0 });
+    },
+  };
+  acts.shove = acts.move;
+  acts.bounce = acts.cork;
+  acts[ev.e]?.();
+}

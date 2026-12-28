@@ -33,11 +33,8 @@ export function chooseSlip(view, runs = 40) {
 }
 
 export function choosePlant(view) {
-  const mine = view.market.filter((s) => s.owner === view.me).map((s) => s.r);
-  const score = (c) => {
-    const good = c.k === 'go' ? c.n : c.k === 'veer' ? 0 : c.r === undefined ? 0.5 : -2;
-    return c.r === undefined ? good : mine.includes(c.r) ? good : -good / 2;
-  };
+  // Betting comes later, so the most useful secret is one that changes a racer's chances a lot.
+  const score = (c) => (c.k === 'go' ? c.n : c.r === undefined ? 1.2 : c.k === 'veer' ? 0.5 : 2) + randomInt(100) / 80;
   return view.hand.map((c, i) => [score(c), i]).sort((a, b) => b[0] - a[0])[0][1];
 }
 

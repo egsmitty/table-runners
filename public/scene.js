@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COLORS, loadCast, makeCat, Racer } from './cast.js';
 import { createFx, PARTY } from './fx.js';
 import { buildRoom, FLOOR, podiumSpot, PODIUM_Z } from './room.js';
-import { LENGTH, RACERS, REVEAL, SHOW } from './shared.js';
+import { applyEvent, ENTRANCE, LENGTH, RACERS, ranking, revealTime, SHOW, TITLE } from './shared.js';
 import { play as sound } from './sound.js';
 import { beat } from './music.js';
 
@@ -22,6 +22,7 @@ const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness
 
 export async function createScene(canvas, hooks) {
   await loadCast();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shaking, flashing or swaying
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -131,8 +132,18 @@ export async function createScene(canvas, hooks) {
   new ResizeObserver(applyQuality).observe(canvas.parentElement);
   applyQuality();
   let frames = 0;
+  let before = 0;
   let measured = performance.now();
+  document.addEventListener('visibilitychange', () => {
+    frames = 0; // a hidden page is not a slow one
+    measured = performance.now();
+  });
   function watchSpeed(now) {
+    if (now - before > 1000) {
+      frames = 0;
+      measured = now;
+    }
+    before = now;
     frames++;
     if (now - measured < 4000) return;
     const fps = (frames * 1000) / (now - measured);
@@ -157,8 +168,9 @@ export async function createScene(canvas, hooks) {
   let shake = 0;
   const cam = { eye: new THREE.Vector3(3, 4, -12), look: new THREE.Vector3(0, 0.5, 0), fov: 40, kick: 0 };
   const tall = () => clamp(1.3 / camera.aspect, 0.9, 2.2);
-  function cut(eye, look, { fov = 40, ms = 1200, hard = true } = {}) {
-    shot = { eye, look, fov, until: performance.now() + ms };
+  // `star` is the racer this shot is about: anyone standing in the way is hidden until it is over.
+  function cut(eye, look, { fov = 40, ms = 1200, hard = true, star = null } = {}) {
+    shot = { eye, look, fov, star, until: performance.now() + ms };
     if (!hard) return;
     cam.eye.copy(typeof eye === 'function' ? eye() : eye);
     cam.look.copy(typeof look === 'function' ? look() : look);
@@ -169,7 +181,7 @@ export async function createScene(canvas, hooks) {
     if (shot && now < shot.until) return { eye: typeof shot.eye === 'function' ? shot.eye() : shot.eye, look: typeof shot.look === 'function' ? shot.look() : shot.look, fov: shot.fov, k: 7 };
     shot = null;
     const t = tall();
-    const drift = Math.sin(now / 5200);
+    const drift = calm ? 0 : Math.sin(now / 5200);
     if (mode === 'line') {
       if (focus !== null) {
         const p = racers[focus].root.position;
@@ -184,7 +196,7 @@ export async function createScene(canvas, hooks) {
     const mid = front * 0.6 + rear * 0.4;
     const wide = 1 + Math.max(0, rear - front) * 0.055;
     const near = front < -LENGTH + 3 ? 0.88 : 1; // lean in for the finish
-    return { eye: V(2.1 + drift * 1.2, 4.1 * t * wide * near, mid - 6 * t * wide * near), look: V(drift * 0.25, 0.1, mid + 0.35), fov: 42, k: 2.6 };
+    return { eye: V(2.1 + drift * 1.2, 4.1 * t * wide * near, mid - 6 * t * wide * near), look: V(drift * 0.25, 0.1, mid + 0.1), fov: 42, k: 2.6 };
   }
 
   /* ---------- Every frame ---------- */
@@ -209,7 +221,7 @@ export async function createScene(canvas, hooks) {
     racers.forEach((r, i) => {
       if (r.ghost) {
         const s = i % 2 ? 1 : -1;
-        const spot = V(s * (4.2 + (i > 1 ? 0.5 : 0)), 1.7 + Math.sin(now / 700 + i) * 0.18, clamp((lead?.root.position.z ?? PODIUM_Z) + (i > 1 ? 1.4 : -0.2), PODIUM_Z, 0));
+        const spot = V(s * 3.5, 1.5 + Math.sin(now / 700 + i) * 0.18, clamp((lead?.root.position.z ?? PODIUM_Z) + (i > 1 ? 1.9 : 0.4), PODIUM_Z, 0));
         r.root.position.lerp(spot, 1 - Math.exp(-dt * 1.3));
         r.root.rotation.y = Math.atan2(-r.root.position.x, (lead?.root.position.z ?? PODIUM_Z) - r.root.position.z);
         if (Math.random() < dt * 3) fx.spark(r.root.position.clone().setY(r.root.position.y + 0.3), { color: '#bfe8ff', count: 1, force: 0.6, gravity: 0.6, life: 1 });
@@ -248,6 +260,13 @@ export async function createScene(canvas, hooks) {
     camera.fov = cam.fov + cam.kick;
     camera.updateProjectionMatrix();
     camera.lookAt(cam.look);
+    const star = shot?.star;
+    for (const r of racers) {
+      const hide = Boolean(star && star !== r && !r.ghost && inTheWay(r.root.position, star.root.position));
+      r.pose.visible = !hide;
+      r.scarf.mesh.material.visible = !hide;
+    }
+    placeTags(now);
     camera.rotation.z += j(4) * 0.12;
 
     punch.v *= Math.exp(-real * 4);
@@ -258,11 +277,95 @@ export async function createScene(canvas, hooks) {
       bloom.strength = room.bloom;
       Object.assign(lens.uniforms.punch, { value: 0.05 + punch.v });
       lens.uniforms.speed.value = punch.speed;
-      lens.uniforms.flash.value = Math.min(0.85, punch.flash);
+      lens.uniforms.flash.value = calm ? 0 : Math.min(0.85, punch.flash);
       lens.uniforms.time.value = now / 1000;
       composer.render(real);
     }
     watchSpeed(now);
+  }
+
+  const way = new THREE.Line3();
+  const spot = new THREE.Vector3();
+  function inTheWay(p, star) {
+    way.start.copy(camera.position).setY(0);
+    way.end.copy(star).setY(0);
+    const t = way.closestPointToPointParameter(p, false);
+    return t > 0 && t < 0.98 && way.at(t, spot).distanceTo(V(p.x, 0, p.z)) < 0.85;
+  }
+
+  /* ---------- Signs over their heads ---------- */
+  const signs = new Map(); // text -> texture
+  function signFor(text, color) {
+    if (!signs.has(text)) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 112;
+      const g = c.getContext('2d');
+      g.font = '900 62px "Trebuchet MS", "Segoe UI", sans-serif';
+      const w = Math.min(500, g.measureText(text).width + 56);
+      g.fillStyle = '#1d1418';
+      g.beginPath();
+      g.roundRect(256 - w / 2, 6, w, 100, 30);
+      g.fill();
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect(263 - w / 2, 13, w - 14, 86, 24);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, 256, 58, 470);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      signs.set(text, t);
+    }
+    return signs.get(text);
+  }
+  const tags = racers.map(() => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, sizeAttenuation: false, toneMapped: false }));
+    s.renderOrder = 20;
+    s.visible = false;
+    scene.add(s);
+    return s;
+  });
+  // A bouncing arrow and a ring show whose card this is.
+  const pointer = new THREE.Group();
+  const pointerMat = new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.5, 20).rotateX(Math.PI), pointerMat);
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.07, 10, 44).rotateX(Math.PI / 2), pointerMat);
+  hoop.position.y = 0.06;
+  pointer.add(cone, hoop);
+  pointer.visible = false;
+  scene.add(pointer);
+  let pointed = null;
+  function pointAt(i) {
+    pointed = i ?? null;
+    if (pointed !== null) pointerMat.color.set(COLORS[pointed]);
+  }
+  let board = []; // the racers as shown so far
+  let ended = false; // no signs once the race is over
+  function placeTags(now) {
+    racers.forEach((r, i) => {
+      const x = board[i];
+      const text = mode !== 'race' || ended || !x || x.place ? null : x.out ? 'OUT' : x.down ? 'DOWN' : x.stuck ? `STUCK ×${x.stuck}` : x.dir < 0 ? '↩ WRONG WAY' : null;
+      const tag = tags[i];
+      tag.visible = Boolean(text) && r.root.visible && r.pose.visible && !shot;
+      if (!tag.visible) return;
+      if (tag.name !== text) {
+        tag.name = text;
+        tag.material.map = signFor(text, x.out ? '#c0271a' : x.down ? '#c46a00' : x.stuck ? '#a86f00' : '#7a3cc2');
+        tag.material.needsUpdate = true;
+      }
+      const size = x.out ? 0.055 : 0.068;
+      tag.scale.set(size * (512 / 112), size, 1);
+      tag.position.copy(r.root.position).setY(r.root.position.y + (x.down && !x.out ? 1.25 : 1.6));
+    });
+    const r = racers[pointed];
+    pointer.visible = Boolean(r && r.live && mode === 'race' && r.pose.visible);
+    if (!pointer.visible) return;
+    pointer.position.copy(r.root.position);
+    cone.position.y = (tags[pointed].visible ? 2 : 1.65) + (calm ? 0 : Math.abs(Math.sin(now / 170)) * 0.2);
+    hoop.scale.setScalar(calm ? 1 : 1 + Math.sin(now / 170) * 0.07);
   }
 
   const screen = new THREE.Vector3();
@@ -271,6 +374,7 @@ export async function createScene(canvas, hooks) {
     if (screen.z < 1) hooks.pop(text, clamp(screen.x * 0.5 + 0.5, 0.16, 0.84), clamp(0.5 - screen.y * 0.5, 0.18, 0.8), color);
   }
   function hit(power, p) {
+    if (calm) power = 0;
     shake = Math.max(shake, power);
     punch.v = Math.max(punch.v, power * 5);
     cam.kick = -power * 12;
@@ -319,23 +423,30 @@ export async function createScene(canvas, hooks) {
     scene.add(p);
     p.leave = () => {
       scene.remove(p);
-      p.traverse((o) => o.geometry?.dispose());
+      p.traverse((o) => {
+        o.geometry?.dispose();
+        if (o.material && o.material !== gold && o.material !== silver) o.material.dispose();
+      });
     };
     return p;
   }
 
   const key = (lane, y) => `${lane},${y}`;
+  const blobGeo = new THREE.SphereGeometry(1, 20, 12); // shared, so spills cost nothing
   function addPuddle({ lane, y }) {
     const g = new THREE.Group();
-    for (const [x, z, r] of [[0, 0, 0.36], [0.24, 0.16, 0.18], [-0.25, 0.12, 0.2], [0.05, -0.27, 0.16], [-0.18, -0.2, 0.13]]) g.add(make(new THREE.SphereGeometry(r, 20, 10).scale(1, 0.13, 1), gravyMat, x, 0, z));
+    for (const [x, z, r] of [[0, 0, 0.36], [0.24, 0.16, 0.18], [-0.25, 0.12, 0.2], [0.05, -0.27, 0.16], [-0.18, -0.2, 0.13]]) {
+      const m = make(blobGeo, gravyMat, x, 0, z);
+      m.scale.set(r, r * 0.13, r);
+      g.add(m);
+    }
     g.position.copy(at(lane, y, 0.02));
     g.rotation.y = lane * 2 + y;
     table.add(g);
     puddles.set(key(lane, y), g);
     return g;
   }
-  function addJelly({ lane, y }) {
-    const body = new THREE.Group();
+  const jellyGeo = (() => {
     const pts = [[0, 0], [0.4, 0], [0.38, 0.1], [0.3, 0.32], [0.26, 0.4], [0.12, 0.42], [0, 0.38]];
     const geo = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 40);
     const p = geo.attributes.position;
@@ -346,7 +457,12 @@ export async function createScene(canvas, hooks) {
       p.setZ(i, p.getZ(i) * f);
     }
     geo.computeVertexNormals();
-    body.add(make(geo, jellyMat), make(new THREE.SphereGeometry(0.07, 12, 10), std('#ff3a4f', { roughness: 0.15 }), 0, 0.45, 0));
+    return geo;
+  })();
+  const cherryGeo = new THREE.SphereGeometry(0.07, 12, 10);
+  const cherryMat = std('#ff3a4f', { roughness: 0.15 });
+  function addJelly({ lane, y }) {
+    const body = group(make(jellyGeo, jellyMat), make(cherryGeo, cherryMat, 0, 0.45, 0));
     const g = group(body);
     g.position.copy(at(lane, y, 0.01));
     table.add(g);
@@ -361,7 +477,11 @@ export async function createScene(canvas, hooks) {
   function setSticky(i, on) {
     const n = stickies.findIndex((s) => s.i === i);
     if (on && n < 0) {
-      const m = group(...[[0, 0, 0.42], [0.3, 0.2, 0.2], [-0.32, 0.1, 0.22], [0.1, -0.33, 0.2], [-0.15, 0.32, 0.17]].map(([x, z, r]) => make(new THREE.SphereGeometry(r, 20, 12).scale(1, 0.4, 1), honeyMat, x, 0, z)));
+      const m = group(...[[0, 0, 0.42], [0.3, 0.2, 0.2], [-0.32, 0.1, 0.22], [0.1, -0.33, 0.2], [-0.15, 0.32, 0.17]].map(([x, z, r]) => {
+        const b = make(blobGeo, honeyMat, x, 0, z);
+        b.scale.set(r, r * 0.4, r);
+        return b;
+      }));
       table.add(m);
       stickies.push({ i, m });
     } else if (!on && n >= 0) {
@@ -376,28 +496,35 @@ export async function createScene(canvas, hooks) {
     r.mood = x.out ? 'calm' : x.down ? 'dizzy' : x.place ? 'joy' : x.stuck ? 'sad' : x.dir < 0 ? 'dizzy' : 'calm';
   }
   function snap(race) {
-    for (const k of [...puddles.keys()]) clearSpill(puddles, ...k.split(','));
-    for (const k of [...jellies.keys()]) clearSpill(jellies, ...k.split(','));
-    race.gravy.forEach(addPuddle);
-    race.jelly.forEach(addJelly);
+    for (const [map, list, add] of [[puddles, race.gravy, addPuddle], [jellies, race.jelly, addJelly]]) {
+      const want = new Set(list.map((g) => key(g.lane, g.y)));
+      for (const k of [...map.keys()]) if (!want.has(k)) clearSpill(map, ...k.split(','));
+      for (const g of list) if (!map.has(key(g.lane, g.y))) add(g);
+    }
+    board = structuredClone(race.racers);
+    ended = race.over;
+    const finalOrder = race.over ? ranking(race) : [];
     rushing = race.lap > 1 && !race.over;
     punch.speedGoal = 0;
     danger.value = null;
     pace = 1;
     race.racers.forEach((x, i) => {
       const r = racers[i];
-      r.live = !x.out && !x.place;
+      // When dinner is served, whoever got furthest still gets a cake to stand on.
+      const place = x.place || (race.over && !x.out && finalOrder.indexOf(i) < 3 ? finalOrder.indexOf(i) + 1 : 0);
+      r.live = !x.out && !place;
       r.air = false;
       r.root.visible = true;
       r.root.scale.setScalar(1);
       if (Boolean(x.out) !== r.ghost) r.setGhost(Boolean(x.out));
+      r.scarf.mesh.visible = !x.out;
       setSticky(i, x.stuck > 0 && r.live);
       r.pose.rotation.set(x.down && r.live ? -Math.PI / 2 : 0, 0, 0);
       r.lift = x.down && r.live ? 0.27 : 0;
       if (!x.out) r.root.rotation.set(0, x.place ? Math.PI : heading(x.dir), 0);
-      if (x.place) r.root.position.copy(podiumSpot(x.place));
+      if (place) (r.root.position.copy(podiumSpot(place)), (r.root.rotation.y = Math.PI));
       else if (!x.out) r.root.position.copy(at(x.lane, x.y));
-      rest(r, x);
+      rest(r, { ...x, place });
     });
   }
 
@@ -409,12 +536,28 @@ export async function createScene(canvas, hooks) {
     });
   }
   const say = (r, action, mood) => Object.assign(r, { action, mood });
+  function bump(r) {
+    const p = top(r, 0.45);
+    r.kick(-9);
+    sound('bonk');
+    fx.spark(p, { color: '#fff2a8', count: 16, force: 4, life: 0.35 });
+    pop(['BONK!', 'OOF!', 'BUMP!', 'HEY!'][Math.floor(Math.random() * 4)], p);
+    if (r.index === 1) fx.drops(p, '#ffffff', 6, 5);
+    hit(0.06);
+  }
+  // Everyone in the way moves along at the same time.
+  const push = (ev) => Promise.all((ev.pushed ?? []).map((p) => {
+    const r = racers[p.i];
+    say(r, 'panic', 'panic');
+    bump(r);
+    return hop(r, at(p.lane, p.y), SHOW.shove, 0.22);
+  }));
 
   /* ---------- Acting it out. Every act takes exactly as long as SHOW says. ---------- */
   const act = {
     async rush() {
       rushing = true;
-      hooks.title('SUGAR RUSH!', 'Every dash is one square longer');
+      hooks.title('SUGAR RUSH!', 'Cards reshuffled. Last time through, and every dash goes 1 further!');
       sound('rush');
       punch.speedGoal = 1;
       punch.flash = 0.5;
@@ -423,28 +566,24 @@ export async function createScene(canvas, hooks) {
         r.kick(7);
         fx.spark(top(r, 0.6), { color: PARTY[r.index], count: 26, force: 6, life: 1 });
       }
-      cut(() => V(0, 1.1, Math.min(...racers.filter((r) => r.live).map((r) => r.root.position.z), 0) - 4 * tall()), () => V(0, 0.6, 0), { fov: 55, ms: 1500 });
+      cut(() => V(0, 1.1, Math.min(...racers.filter((r) => r.live).map((r) => r.root.position.z), 0) - 4 * tall()), () => V(0, 0.6, 0), { fov: 55, ms: SHOW.rush });
       await wait(SHOW.rush);
       punch.speedGoal = 0;
     },
     async move(ev, r) {
       say(r, 'run', 'run');
       sound('step');
-      await hop(r, at(ev.lane, ev.y), SHOW.move, 0.1, (t) => t);
+      await Promise.all([hop(r, at(ev.lane, ev.y), SHOW.move, 0.1, (t) => t), push(ev)]);
       if (Math.abs(ev.lane - 2.5) > 2 && ev.lane >= 0 && ev.lane <= 5) r.mood = 'panic';
     },
     async shove(ev, r) {
       sound('bonk');
       say(r, 'panic', 'panic');
       r.kick(-9);
-      const p = top(r, 0.45);
-      fx.spark(p, { color: '#fff2a8', count: 16, force: 4, life: 0.35 });
-      if (Math.random() < 0.6) pop(['BONK!', 'OOF!', 'BUMP!', 'HEY!'][Math.floor(Math.random() * 4)], p);
-      if (r.index === 1) fx.drops(p, '#ffffff', 6, 5);
-      hit(0.06);
-      await hop(r, at(ev.lane, ev.y), SHOW.shove, 0.22);
+      if (ev.by !== undefined) bump(r);
+      await Promise.all([hop(r, at(ev.lane, ev.y), SHOW.shove, 0.22), push(ev)]);
     },
-    async fall(_ev, r) {
+    async fall(ev, r) {
       r.live = false;
       r.air = true;
       setSticky(r.index, false);
@@ -455,16 +594,16 @@ export async function createScene(canvas, hooks) {
       const side = Math.abs(from.x) > 2.9 ? Math.sign(from.x) : 0;
       const out = V(side * 1.35, 0, side ? 0 : 2);
       // Lean over the edge, arms going round and round, while the camera moves in.
-      cut(() => V(from.x * (side ? 0.45 : 1) + (side ? 0 : 1.6), 1.35, from.z - 2.7 * tall()), () => r.root.position.clone().setY(r.root.position.y + 0.55), { fov: 36, ms: 700 });
-      await tween(650, (t) => {
+      cut(() => V(from.x * (side ? 0.45 : 1) + (side ? 0 : 1.6), 1.35, from.z - 2.7 * tall()), () => r.root.position.clone().setY(r.root.position.y + 0.55), { fov: 36, ms: 960, star: r });
+      await tween(900, (t) => {
         r.pose.rotation.z = side ? -side * (0.12 + t * 0.35 + Math.sin(t * 22) * 0.12) : 0;
         r.pose.rotation.x = side ? 0 : -(0.1 + Math.sin(t * 22) * 0.15);
       });
       sound('fall');
       pace = 0.35;
       // From the floor, looking up, in slow motion.
-      cut(V(from.x + out.x * 1.1 + (side ? side * 0.9 : 2.2), FLOOR + 0.5, from.z - 2.2), () => r.root.position.clone().setY(r.root.position.y + 0.5), { fov: 62, ms: 1150 });
-      await tween(780, (t) => {
+      cut(side ? V(side * 4.35, FLOOR + 1.35, from.z - 3.7) : V(from.x + 2.6, FLOOR + 1.5, from.z + 5.4), () => r.root.position.clone().setY(r.root.position.y + 0.55), { fov: 58, ms: 1750 });
+      await tween(900, (t) => {
         r.root.position.set(from.x + out.x * t, from.y + Math.sin(Math.min(t * 1.6, 1) * Math.PI) * 0.5 + (FLOOR + 0.1) * t ** 2.4, from.z + out.z * t);
         r.pose.rotation.x = -t * Math.PI * 2.5;
       });
@@ -481,7 +620,10 @@ export async function createScene(canvas, hooks) {
       hit(0.4);
       punch.flash = 0.35;
       r.root.visible = false;
-      await wait(420);
+      applyEvent(board, ev);
+      hooks.board(board);
+      hooks.title('OUT!', `${RACERS[r.index]} is out of the race`, 'out');
+      await wait(800);
       // And then the ghost gets up.
       r.setGhost(true);
       say(r, 'ghost', 'sad');
@@ -489,7 +631,7 @@ export async function createScene(canvas, hooks) {
       r.root.visible = true;
       sound('ghost');
       setTimeout(() => r.ghost && (r.mood = 'calm'), 2500);
-      await wait(400);
+      await wait(SHOW.fall - 2650);
       r.air = false;
     },
     async finish(ev, r) {
@@ -505,7 +647,7 @@ export async function createScene(canvas, hooks) {
       r.pose.rotation.set(0, 0, 0);
       r.lift = 0;
       r.root.rotation.y = Math.PI;
-      cut(() => V(p.x * 0.5 + 1.3, 1.35, Math.min(p.z, r.root.position.z) - 3 * tall()), () => r.root.position.clone().setY(r.root.position.y * 0.8 + 0.65), { fov: 44, ms: SHOW.finish });
+      cut(() => V(p.x * 0.4 + 1.6, 2.7, Math.min(p.z, r.root.position.z) - 3.5 * tall()), () => r.root.position.clone().setY(r.root.position.y * 0.8 + 0.95), { fov: 44, ms: SHOW.finish, star: r });
       for (const x of [-2.7, 2.7]) fx.confetti(V(x, 0.3, -LENGTH), ev.place === 1 ? 90 : 45, 8, 0.02, 6);
       pace = 0.4;
       await wait(560);
@@ -516,12 +658,12 @@ export async function createScene(canvas, hooks) {
       r.kick(-8);
       fx.puff(podiumSpot(ev.place), { color: '#ffe3ec', count: 14, size: 0.2, force: 2.4 });
       sound('thud');
-      await wait(300);
+      await wait(SHOW.finish - 1250);
     },
     async topple(_ev, r) {
       sound('thud');
       say(r, 'down', 'hurt');
-      await tween(SHOW.topple, (t) => {
+      await tween(560, (t) => {
         const k = Math.min(t * 1.5, 1);
         r.pose.rotation.x = (-Math.PI / 2) * k * k + (t > 0.66 ? Math.sin((t - 0.66) * 9) * 0.14 : 0);
         r.lift = 0.27 * k;
@@ -535,23 +677,28 @@ export async function createScene(canvas, hooks) {
       });
       r.landed = false;
       r.mood = 'dizzy';
+      await tween(SHOW.topple - 620, () => Math.random() < 0.25 && fx.spark(top(r, 0.7), { color: '#ffd34d', count: 1, force: 1.2, gravity: 0, life: 0.6 }));
     },
     async rise(_ev, r) {
       sound('pop');
       r.kick(9);
-      await tween(SHOW.rise, (t) => {
+      await tween(480, (t) => {
         r.pose.rotation.x = (-Math.PI / 2) * (1 - outBack(t));
         r.lift = 0.27 * (1 - t) + Math.sin(t * Math.PI) * 0.5;
       });
       say(r, 'idle', 'run');
+      pop('GOT UP!', top(r, 0.9), '#7be08a');
+      await wait(SHOW.rise - 540);
     },
     async turn(ev, r) {
       sound('spin');
       say(r, 'panic', 'dizzy');
       const to = heading(ev.dir);
       const from = r.root.rotation.y;
-      await tween(SHOW.turn, (t) => (r.root.rotation.y = from + (to + Math.PI * 4 - from) * smooth(t)));
+      await tween(700, (t) => (r.root.rotation.y = from + (to + Math.PI * 4 - from) * smooth(t)));
       r.root.rotation.y = to;
+      pop(ev.dir < 0 ? 'WRONG WAY!' : 'RIGHT WAY!', top(r, 0.9), '#d2a8ff');
+      await wait(SHOW.turn - 760);
     },
     async slip(ev, r) {
       sound('spin');
@@ -567,8 +714,23 @@ export async function createScene(canvas, hooks) {
       r.root.rotation.y = from;
       r.pose.rotation.z = 0;
     },
+    async spared(ev) {
+      for (const { i, why } of ev.list) {
+        racers[i].kick(6);
+        pop({ honey: 'STUCK FAST!', down: 'STILL DOWN!', blocked: 'BLOCKED!' }[why], top(racers[i], 0.9), '#ffffff');
+      }
+      await wait(SHOW.spared);
+    },
+    async end(ev) {
+      hooks.title('RACE OVER!', { three: 'Three racers have finished', nobody: board.some((x) => x.place) ? 'Nobody is left on the table' : 'Everybody has fallen off the table', served: 'Dinner is served: no cards left' }[ev.why]);
+      ended = true;
+      sound('bell');
+      cheer(1);
+      await wait(SHOW.end);
+    },
     async dud(_ev, r) {
       r.kick(5);
+      pop('NOTHING!', top(r, 0.7), '#ffffff');
       await wait(SHOW.dud);
     },
     async fizzle(_ev, r) {
@@ -643,7 +805,7 @@ export async function createScene(canvas, hooks) {
       const from = r.root.position.clone();
       const base = from.clone().add(V(0.75, 0, 0.25));
       r.pose.rotation.x = r.lift = 0;
-      cut(() => V(from.x + 2, 1.2, from.z - 3.4 * tall()), () => r.root.position.clone().setY(0.6 + r.root.position.y), { fov: 48, ms: 1500 });
+      cut(() => V(from.x + 2, 1.2, from.z - 3.4 * tall()), () => r.root.position.clone().setY(0.6 + r.root.position.y), { fov: 48, ms: 1500, star: r });
       await tween(560, (t) => {
         b.position.copy(base).setY((1 - outBack(Math.min(t * 1.8, 1))) * 3);
         b.rotation.set(0, 0, 0.5 + Math.sin(t * 60) * 0.12 * t);
@@ -675,7 +837,7 @@ export async function createScene(canvas, hooks) {
       const p = r.root.position.clone();
       say(r, 'panic', 'dizzy');
       sound('grind');
-      cut(() => V(p.x + 1.2, 1, p.z - 2.6 * tall()), V(p.x, 0.75, p.z), { fov: 42, ms: 1350 });
+      cut(() => V(p.x + 1.2, 1, p.z - 2.6 * tall()), V(p.x, 0.75, p.z), { fov: 42, ms: 1350, star: r });
       await tween(780, (t) => {
         m.scale.setScalar(0.75);
         m.position.set(p.x - 0.55, 2.05 + (1 - outBack(Math.min(t * 2, 1))) * 3, p.z + 0.15);
@@ -779,7 +941,7 @@ export async function createScene(canvas, hooks) {
       });
       plate.leave();
     },
-    async yank() {
+    async yank(ev) {
       sound('rip');
       hooks.pop('YOINK!', 0.5, 0.3, '#ff5d7a');
       punch.speedGoal = 0.6;
@@ -788,9 +950,11 @@ export async function createScene(canvas, hooks) {
       const { cloth } = room;
       const z = cloth.position.z;
       racers.forEach((r) => r.live && say(r, r.action === 'down' ? 'down' : 'panic', 'panic'));
-      await tween(SHOW.yank, (t) => (cloth.position.z = z - Math.sin(Math.min(t * 1.6, 1) * Math.PI) * 1.5));
+      ev.hits.forEach((i, n) => setTimeout(() => act.topple({}, racers[i]), 260 + n * 90));
+      await tween(1200, (t) => (cloth.position.z = z - Math.sin(Math.min(t * 1.6, 1) * Math.PI) * 1.5));
       cloth.position.z = z;
       punch.speedGoal = 0;
+      await wait(SHOW.yank - 1220);
     },
     async tilt(ev, _r, race) {
       const thumped = race.card?.k === 'thump';
@@ -868,16 +1032,30 @@ export async function createScene(canvas, hooks) {
   }
 
   async function perform(race) {
-    hooks.card(race.card, race);
-    await wait(race.card?.stunt ? REVEAL * 0.75 : REVEAL);
-    for (const [n, ev] of race.events.entries()) {
+    const events = [...race.events];
+    if (events[0]?.e === 'rush') {
+      const ev = events.shift(); // the reshuffle comes before the card
+      hooks.card(null, race, board);
+      hooks.event(ev, race, board);
+      await act.rush(ev);
+    }
+    hooks.card(race.card, race, board);
+    const target = { cat: events[0]?.i, rocket: events[0]?.i }[race.card?.k] ?? race.card?.r;
+    pointAt(target);
+    if (target !== undefined && racers[target].live) racers[target].kick(5);
+    await wait(revealTime(race.card));
+    for (const [n, ev] of events.entries()) {
       const r = racers[ev.i];
-      hooks.event(ev, race.card);
+      hooks.event(ev, race, board);
       await act[ev.e]?.(ev, r, race);
-      const next = race.events[n + 1];
+      applyEvent(board, ev);
+      hooks.board(board);
+      const next = events[n + 1];
       if (r?.live && r.action === 'run' && !(next?.e === 'move' && next.i === ev.i)) r.action = 'idle';
       if (r?.live && ev.e === 'shove' && next?.i !== ev.i) r.action = 'idle';
+      for (const p of ev.pushed ?? []) if (racers[p.i].live) racers[p.i].action = 'idle';
     }
+    pointAt(null);
     snap(race);
   }
 
@@ -886,18 +1064,24 @@ export async function createScene(canvas, hooks) {
   async function intro(number) {
     if (introduced === number) return;
     introduced = number;
-    const mine = () => introduced === number && mode === 'race' && seq === 0 && !working;
-    racers.forEach((r) => (r.root.visible = r.scarf.mesh.visible = false));
-    hooks.title(['Race one', 'Race two', 'Race three'][number - 1], ['A civilised supper', 'A storm rolls in', 'Midnight disco'][number - 1]);
-    cut(() => V(Math.sin(performance.now() / 900) * 4, 5.5, -15), V(0, 0.4, -4), { fov: 50, ms: 1500 });
-    await wait(1400);
-    for (const [i, r] of racers.entries()) {
+    const mine = () => {
+      const ok = introduced === number && mode === 'race' && seq === 0 && !working;
+      if (!ok) racers.forEach((r) => ((r.root.visible = true), (r.scarf.mesh.visible = !r.ghost)));
+      return ok;
+    };
+    const entrances = number === 1; // after that, everyone knows who they are
+    if (entrances) racers.forEach((r) => (r.root.visible = r.scarf.mesh.visible = false));
+    hooks.start(number);
+    hooks.title(['Race one', 'Race two', 'Race three'][number - 1], ['A civilised supper', 'A storm rolls in: everything pays double!', 'Midnight disco: everything pays triple!'][number - 1], 'long');
+    cut(() => V(Math.sin(performance.now() / 900) * 4, 5.5, -15), V(0, 0.4, -4), { fov: 50, ms: TITLE[number - 1] });
+    await wait(TITLE[number - 1]);
+    for (const [i, r] of entrances ? racers.entries() : []) {
       if (!mine()) return;
       const x = r.root.position.x;
       r.root.visible = r.scarf.mesh.visible = true;
       r.air = true;
       say(r, 'panic', 'joy');
-      cut(() => V(x + 0.9 - (i % 2) * 1.8, 0.75, -2.7 * tall()), () => V(x, 0.7 + r.root.position.y * 0.4, 0), { fov: 40, ms: 1650 });
+      cut(() => V(x + 0.9 - (i % 2) * 1.8, 0.75, -2.7 * tall()), () => V(x, 0.7 + r.root.position.y * 0.4, 0), { fov: 40, ms: ENTRANCE + 40, star: r });
       hooks.name(i);
       sound('whoosh');
       await tween(330, (t) => (r.root.position.y = 6 * (1 - t * t)));
@@ -906,7 +1090,7 @@ export async function createScene(canvas, hooks) {
       sound(`voice${i}`);
       say(r, 'taunt', 'smug');
       cheer(0.8);
-      await wait(1330);
+      await wait(ENTRANCE - 330);
       say(r, 'idle', 'calm');
     }
     for (const n of ['3', '2', '1']) {
@@ -938,6 +1122,7 @@ export async function createScene(canvas, hooks) {
         await perform(next);
       }
       seq = next.seq;
+      hooks.done(next);
     }
     working = null;
   }
@@ -979,12 +1164,32 @@ export async function createScene(canvas, hooks) {
         raceNo = number;
         seq = latest = race.seq;
         snap(race);
+        hooks.done(race);
       } else if (race.seq > (working ? latest : seq)) {
         queue.push(race);
         latest = race.seq;
         working ??= work();
       }
       if (working) await working;
+    },
+    // A new table starts from nothing.
+    reset() {
+      introduced = raceNo = 0;
+      seq = latest = -1;
+      queue = [];
+      pointAt(null);
+      board = [];
+      racers.forEach((r, i) => {
+        r.setGhost(false);
+        r.root.visible = true;
+        r.live = true;
+        r.air = false;
+        r.lift = 0;
+        r.pose.rotation.set(0, 0, 0);
+        r.root.rotation.set(0, Math.PI, 0);
+        r.root.position.copy(at(i + 1, 0));
+        say(r, 'idle', 'calm');
+      });
     },
     party() {
       for (let i = 0; i < 6; i++) setTimeout(() => (fx.confetti(V((i % 2 ? 1 : -1) * 2.6, 0.5, PODIUM_Z), 60, 8, 0.02, 6), sound('camera')), i * 260);

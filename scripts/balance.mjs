@@ -1,7 +1,7 @@
 // node scripts/balance.mjs : how often things happen, for tuning payouts.
 import * as g from '../game.js';
 import { chooseSlip, choosePlant, chooseStunt } from '../bot.js';
-import { REVEAL, showTime } from '../public/shared.js';
+import { showTime } from '../public/shared.js';
 let ms = 0;
 const N = Number(process.argv[2]) || 400;
 const stat = { races: 0, flips: 0, falls: 0, placed: 0, places: Array.from({ length: 4 }, () => [0, 0, 0, 0]) };
@@ -20,7 +20,7 @@ for (let t = 0; t < N; t++) {
       if (s?.type === 'thump') g.thump(game, i, s.d);
       g.advance(game);
       stat.flips++;
-      ms += REVEAL + 450 + showTime(game.race.events);
+      ms += showTime(game.race);
     }
     else {
       const { race } = game; stat.races++;

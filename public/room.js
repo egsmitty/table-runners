@@ -431,6 +431,7 @@ export function buildRoom(scene) {
   let flash = 0;
   let nextFlash = 4;
   const api = {
+    cake,
     table, cloth, crowd, height, sun, frames,
     bloom: 0.3,
     onThunder: null,

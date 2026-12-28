@@ -6,9 +6,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadCast, makeCat, Racer } from './cast.js';
 import { createFx, PARTY } from './fx.js';
+import { bubbleWrap, loadProps, prop } from './props.js';
 import { buildRoom, FLOOR, podiumSpot, PODIUM_Z } from './room.js';
 import { applyEvent, CAST, ENTRANCE, LENGTH, ranking, revealTime, SHOW, TITLE } from './shared.js';
 import { play as sound } from './sound.js';
@@ -24,7 +24,7 @@ const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness
 export const faceOf = (who) => `/faces/${who}.webp`; // made by portraits.html
 
 export async function createScene(canvas, hooks, cast) {
-  await loadCast();
+  const [props] = await Promise.all([loadProps(), loadCast()]);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shaking, flashing or swaying
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -173,12 +173,19 @@ export async function createScene(canvas, hooks, cast) {
   const cam = { eye: new THREE.Vector3(3, 4, -12), look: new THREE.Vector3(0, 0.5, 0), fov: 40, kick: 0 };
   const tall = () => clamp(1.3 / camera.aspect, 0.9, 2.2);
   // `star` is the racer this shot is about: anyone standing in the way is hidden until it is over.
-  function cut(eye, look, { fov = 40, ms = 1200, hard = true, star = null } = {}) {
-    shot = { eye, look, fov, star, until: performance.now() + ms };
+  // `low` shots look along the table from the finish, right through the cakes, so those go too.
+  function cut(eye, look, { fov = 40, ms = 1200, hard = true, star = null, low = false } = {}) {
+    shot = { eye, look, fov, star, low, until: performance.now() + ms };
     if (!hard) return;
     cam.eye.copy(typeof eye === 'function' ? eye() : eye);
     cam.look.copy(typeof look === 'function' ? look() : look);
     cam.fov = fov;
+    // The lens moves at once too, or words said on this very beat land where the last shot had them.
+    camera.position.copy(cam.eye);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    camera.lookAt(cam.look);
+    camera.updateMatrixWorld();
   }
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   function goal(now) {
@@ -267,8 +274,9 @@ export async function createScene(canvas, hooks, cast) {
     camera.updateProjectionMatrix();
     camera.lookAt(cam.look);
     const star = shot?.star;
+    room.cake.visible = !(shot ? shot.low : mode === 'race' && !room.cake.visible && camera.position.y < 2.9); // back once the camera is over them
     for (const r of racers) {
-      const hide = Boolean(star && star !== r && !r.ghost && inTheWay(r.root.position, star.root.position));
+      const hide = (!room.cake.visible && !r.live && !r.ghost) || Boolean(star && star !== r && !r.ghost && inTheWay(r.root.position, star.root.position));
       r.pose.visible = !hide;
       r.scarf.mesh.material.visible = !hide;
     }
@@ -367,13 +375,13 @@ export async function createScene(canvas, hooks, cast) {
       }
       const size = (canvas.clientWidth < 600 ? 25 : 36) / canvas.clientHeight * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // in pixels, whatever the screen
       tag.scale.set(size * (512 / 112), size, 1);
-      tag.position.copy(r.root.position).setY(r.root.position.y + (x.down && !x.out ? 1.25 : 1.6));
+      tag.position.copy(r.root.position).setY(r.root.position.y + (x.down && !x.out ? 1.25 : r.bubble ? 1.85 : 1.6));
     });
     const r = racers[pointed];
-    pointer.visible = Boolean(r && r.live && mode === 'race' && r.pose.visible);
+    pointer.visible = Boolean(r && r.live && mode === 'race' && r.pose.visible && !shot?.star); // a close-up needs no pointing out
     if (!pointer.visible) return;
     pointer.position.copy(r.root.position);
-    cone.position.y = (tags[pointed].visible ? 1.95 : 1.65) + (calm ? 0 : Math.abs(Math.sin(now / 170)) * 0.2);
+    cone.position.y = (tags[pointed].visible ? 1.95 : 1.65) + (r.bubble ? 0.25 : 0) + (calm ? 0 : Math.abs(Math.sin(now / 170)) * 0.2);
     hoop.scale.setScalar(calm ? 1 : 1 + Math.sin(now / 170) * 0.07);
   }
 
@@ -408,44 +416,24 @@ export async function createScene(canvas, hooks, cast) {
     return o;
   };
   const group = (...kids) => new THREE.Group().add(...kids);
-  const turned = (pts, m) => make(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 28), m);
-  const gold = std('#e8b23a', { metalness: 1, roughness: 0.2 });
-  const silver = std('#e9eef3', { metalness: 1, roughness: 0.12, side: THREE.DoubleSide });
-  const props = {
-    bottle: () => group(turned([[0, 0], [0.24, 0], [0.26, 0.06], [0.26, 0.6], [0.1, 0.92], [0.09, 1.2], [0.11, 1.2], [0.11, 1.26], [0, 1.26]], std('#1f6b3c', { roughness: 0.08 })), turned([[0.265, 0.18], [0.265, 0.5]], std('#fff1cf')), turned([[0.1, 0.94], [0.1, 1.27]], gold)),
-    mill: () => group(turned([[0, 0], [0.3, 0], [0.32, 0.1], [0.2, 0.35], [0.16, 0.7], [0.26, 0.95], [0.27, 1.05]], std('#5a2f1c', { roughness: 0.25 })), turned([[0.27, 1.07], [0.28, 1.2], [0.18, 1.36], [0.05, 1.42], [0.08, 1.5], [0, 1.56]], std('#7b4427', { roughness: 0.25 })), make(new THREE.CylinderGeometry(0.275, 0.275, 0.04, 28), silver, 0, 1.06, 0)),
-    dome: () => group(turned([[0.62, 0], [0.62, 0.4], [0.56, 0.85], [0.38, 1.15], [0.12, 1.28], [0, 1.3]], silver), make(new THREE.SphereGeometry(0.09, 16, 12), gold, 0, 1.38, 0), make(new THREE.TorusGeometry(0.62, 0.03, 8, 40).rotateX(Math.PI / 2), gold)),
-    dipper: () => group(...[0, 1, 2, 3, 4, 5].map((i) => make(new THREE.TorusGeometry(0.13 + Math.sin((i / 5) * Math.PI) * 0.08, 0.035, 8, 24).rotateX(Math.PI / 2), std('#c98b4a'), 0, i * 0.07, 0)), make(new THREE.CylinderGeometry(0.035, 0.04, 1.4, 10), std('#c98b4a'), 0, 0.9, 0)),
-    bell: () => group(turned([[0.75, 0], [0.7, 0.06], [0.5, 0.3], [0.42, 0.7], [0.25, 0.92], [0, 0.98]], std('#e8b23a', { metalness: 1, roughness: 0.18, side: THREE.DoubleSide })), make(new THREE.TorusGeometry(0.12, 0.035, 8, 20), gold, 0, 1.08, 0), make(new THREE.SphereGeometry(0.13, 14, 10), gold, 0, -0.02, 0)),
-    fist: (color) => {
-      const skin = std('#fff3df', { roughness: 0.7 });
-      const g = group(make(new THREE.SphereGeometry(0.75, 24, 18).scale(1, 0.85, 1), skin), make(new THREE.CylinderGeometry(0.42, 0.5, 2.4, 24), std(color, { roughness: 0.8 }), 0, 1.6, 0), make(new THREE.TorusGeometry(0.5, 0.13, 12, 28).rotateX(Math.PI / 2), skin, 0, 0.62, 0));
-      for (let i = 0; i < 4; i++) g.add(make(new THREE.CapsuleGeometry(0.19, 0.3, 6, 14).rotateX(1.2), skin, -0.5 + i * 0.33, -0.22, -0.6));
-      return g;
-    },
-    horn: () => group(turned([[0.05, -0.55], [0.06, -0.2], [0.12, 0.1], [0.24, 0.32], [0.46, 0.46]], std('#e8b23a', { metalness: 1, roughness: 0.18, side: THREE.DoubleSide })), make(new THREE.SphereGeometry(0.2, 20, 14), std('#c9302c', { roughness: 0.4 }), 0, -0.68, 0), make(new THREE.TorusGeometry(0.46, 0.03, 8, 32).rotateX(Math.PI / 2), gold, 0, 0.46, 0)),
-    baguette: () => group(make(new THREE.CapsuleGeometry(0.22, 0.62, 8, 20).rotateZ(Math.PI / 2), std('#c98238', { roughness: 0.75 })), ...[0, 1, 2, 3].flatMap((i) => [0, 1, 2].map((k) => {
-      const cutMark = make(new THREE.CapsuleGeometry(0.035, 0.18, 4, 8).rotateZ(0.9), std('#f3d9a2', { roughness: 0.9 }));
-      const a = (k / 3) * Math.PI * 2;
-      cutMark.position.set(-0.33 + i * 0.22, Math.cos(a) * 0.2, Math.sin(a) * 0.2);
-      cutMark.rotation.x = a;
-      return cutMark;
-    }))),
-    platter: () => group(make(new THREE.CylinderGeometry(3.3, 3.1, 0.07, 64), std('#b9742f', { roughness: 0.55 })), ...[1.1, 2.1, 3.15].map((r) => make(new THREE.TorusGeometry(r, 0.035, 8, 64).rotateX(Math.PI / 2), std('#f2d7a6'), 0, 0.04, 0))),
-  };
   // Bring a prop on stage for one bit, then take it away.
-  function stage(name, ...args) {
-    const p = props[name](...args);
+  function stage(name) {
+    const p = prop(name);
     scene.add(p);
-    p.leave = () => {
-      scene.remove(p);
-      p.traverse((o) => {
-        o.geometry?.dispose();
-        if (o.material && o.material !== gold && o.material !== silver) o.material.dispose();
-      });
-    };
+    p.leave = () => scene.remove(p);
     return p;
   }
+  // Loose parts, such as a cork or a clapper, are called after their prop.
+  const part = (p, name) => p.getObjectByName(`${p.name}_${name}`);
+  const toot = new THREE.TorusGeometry(0.3, 0.022, 8, 40); // a honk you can see
+  const beam = new THREE.CylinderGeometry(0.2, 0.95, 6, 40, 1, true).translate(0, 3, 0);
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: 'varying vec3 n, v; varying float h; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); n=normalMatrix*normal; v=-p.xyz; h=uv.y; gl_Position=projectionMatrix*p; }',
+    fragmentShader: 'varying vec3 n, v; varying float h; void main(){ float f=abs(dot(normalize(n),normalize(v))); gl_FragColor=vec4(vec3(1.,.86,.55)*f*f*(.03+h*.35),1.); }', // soft at the sides, strongest near the lamp
+  });
+  const lit = new THREE.CircleGeometry(0.95, 40).rotateX(-Math.PI / 2);
+  const litMat = new THREE.MeshBasicMaterial({ color: '#ffdf9a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
 
   const key = (lane, y) => `${lane},${y}`;
   const blobGeo = new THREE.SphereGeometry(1, 20, 12); // shared, so spills cost nothing
@@ -467,30 +455,11 @@ export async function createScene(canvas, hooks, cast) {
     if (g) table.remove(g);
     puddles.delete(key(lane, y));
   }
-  // Bubble wrap: a wobbly see-through ball around whoever is protected.
-  const bubbleMat = new THREE.MeshPhysicalMaterial({ color: '#bfeaff', roughness: 0.03, transparent: true, opacity: 0.26, clearcoat: 1, emissive: '#4aa8d8', emissiveIntensity: 0.25, depthWrite: false });
-  const bubbleGeo = (() => {
-    const shell = new THREE.IcosahedronGeometry(0.72, 2);
-    const p = shell.attributes.position;
-    const seen = new Set();
-    const bits = [shell];
-    for (let i = 0; i < p.count; i++) {
-      const at = [p.getX(i), p.getY(i), p.getZ(i)];
-      const id = at.map((n) => n.toFixed(2)).join();
-      if (seen.has(id)) continue;
-      seen.add(id);
-      bits.push(new THREE.IcosahedronGeometry(0.1, 1).translate(...at));
-    }
-    return mergeGeometries(bits.map((g) => g.toNonIndexed()));
-  })();
   function setWrap(i, on) {
     const r = racers[i];
-    if (on && !r.bubble) {
-      r.bubble = new THREE.Mesh(bubbleGeo, bubbleMat);
-      r.bubble.position.y = 0.58;
-      r.root.add(r.bubble);
-    } else if (!on && r.bubble) {
-      r.root.remove(r.bubble);
+    if (on && !r.bubble) r.squash.add((r.bubble = bubbleWrap()));
+    else if (!on && r.bubble) {
+      r.squash.remove(r.bubble);
       r.bubble = null;
     }
   }
@@ -564,6 +533,11 @@ export async function createScene(canvas, hooks, cast) {
     pop(['BONK!', 'OOF!', 'BUMP!', 'HEY!'][Math.floor(Math.random() * 4)], p);
     if (r.who === 1) fx.drops(p, '#ffffff', 6, 5);
     hit(0.06);
+  }
+  // Close enough to see a face, with room above for whatever is about to happen to it.
+  function closeUp(r, ms, { side = 0.9, height = 1.25, far = 3, look = 0.72, fov = 40 } = {}) {
+    const p = r.root.position.clone();
+    cut(() => V(p.x + side, height, p.z - far * tall()), V(p.x, look, p.z), { fov, ms, star: r, low: true });
   }
   /* ---------- Acting it out. Every act takes exactly as long as SHOW says. ---------- */
   const act = {
@@ -838,13 +812,15 @@ export async function createScene(canvas, hooks, cast) {
     },
     async bell() {
       const b = stage('bell');
+      const clapper = part(b, 'clapper');
       const z = racers.reduce((s, r) => s + r.root.position.z, 0) / 4;
       sound('bell');
-      hooks.pop('DING DONG!', 0.5, 0.25, '#ffd34d');
+      hooks.pop('DING DONG!', 0.5, 0.17, '#ffd34d');
       racers.forEach((r) => r.live && r.kick(8));
       await tween(SHOW.bell, (t) => {
-        b.position.set(0, 1.5 + (1 - outBack(Math.min(t * 3, 1))) * 4 + Math.max(0, t - 0.75) * 18, z);
-        b.rotation.z = Math.sin(t * 22) * 0.55 * (1 - t);
+        b.position.set(0, 2.5 + (1 - outBack(Math.min(t * 3.5, 1))) * 4 + Math.max(0, t - 0.78) * 20, z);
+        b.rotation.z = Math.sin(t * 22) * 0.6 * (1 - t * 0.7);
+        clapper.rotation.z = -Math.sin(t * 22 - 0.9) * 0.5; // always a little late
       });
       b.leave();
     },
@@ -859,13 +835,16 @@ export async function createScene(canvas, hooks, cast) {
       setSticky(r.index, false);
       say(r, 'panic', 'panic');
       const b = stage('bottle');
+      const cork = part(b, 'cork');
       const from = r.root.position.clone();
-      const base = from.clone().add(V(0.75, 0, 0.25));
+      const base = from.clone().add(V(0.8, 0.12, 0.8)); // behind them, aimed at the finish
       r.pose.rotation.x = r.lift = 0;
-      cut(() => V(from.x + 2, 1.2, from.z - 3.4 * tall()), () => r.root.position.clone().setY(0.6 + r.root.position.y), { fov: 48, ms: 1500, star: r });
+      cut(() => V(from.x + 2.5, 1.25, from.z - 2.9 * tall()), () => r.root.position.clone().setY(0.65 + r.root.position.y * 0.75), { fov: 50, ms: 1500, star: r, low: true });
       await tween(560, (t) => {
-        b.position.copy(base).setY((1 - outBack(Math.min(t * 1.8, 1))) * 3);
-        b.rotation.set(0, 0, 0.5 + Math.sin(t * 60) * 0.12 * t);
+        b.position.copy(base).setY(base.y + (1 - outBack(Math.min(t * 1.8, 1))) * 3);
+        b.rotation.set(-0.62, 0, 0.55 + Math.sin(t * 60) * 0.1 * t);
+        b.scale.setScalar(1 + t * t * 0.1);
+        cork.position.y = 1.19 + t * t * 0.07;
         r.pose.rotation.z = Math.sin(t * 60) * 0.08 * t;
       });
       sound('cork');
@@ -875,31 +854,39 @@ export async function createScene(canvas, hooks, cast) {
       r.kick(20);
       const to = at(ev.lane, ev.y);
       punch.speedGoal = 0.8;
-      const spray = V(0, 0.9, 0.5).add(from);
+      const spray = b.localToWorld(V(0, 1.2, 0));
+      scene.attach(cork); // they ride it
+      cork.scale.setScalar(1.5);
       await Promise.all([hop(r, to, 840, 2.6, (t) => t), tween(840, (t) => {
         r.pose.rotation.x = Math.PI * 2 * smooth(t);
-        b.position.z = base.z + t * 1.2;
+        cork.position.copy(r.root.position).add(V(0, -0.12 - t * 0.25, 0.25 + t * 0.5));
+        cork.rotation.x = t * 9;
+        b.position.set(base.x, base.y, base.z + outBack(Math.min(1, t * 2)) * 0.5);
+        b.scale.set(1.1 - Math.min(t * 3, 1) * 0.1, 1 - Math.sin(Math.min(t * 3, 1) * Math.PI) * 0.18, 1.1 - Math.min(t * 3, 1) * 0.1);
         fx.puff(top(r, 0.2), { color: '#fff6d8', count: 2, size: 0.16, force: 0.7, life: 0.6 });
         if (t < 0.5) fx.spark(spray, { color: '#ffe9a8', count: 3, force: 5, life: 0.6 });
       })]);
       punch.speedGoal = 0;
       r.pose.rotation.x = r.pose.rotation.z = 0;
       r.air = false;
+      scene.remove(cork);
       b.leave();
       land(r);
       await wait(300);
     },
     async sneeze(_ev, r) {
       const m = stage('mill');
+      const head = part(m, 'top');
       const p = r.root.position.clone();
       say(r, 'panic', 'dizzy');
       sound('grind');
-      cut(() => V(p.x + 1.2, 1, p.z - 2.6 * tall()), V(p.x, 0.75, p.z), { fov: 42, ms: 1350, star: r });
+      closeUp(r, 1350, { side: 1.2, far: 3.2, look: 0.95, height: 1.1 });
+      m.scale.setScalar(0.72);
       await tween(780, (t) => {
-        m.scale.setScalar(0.75);
-        m.position.set(p.x - 0.55, 2.05 + (1 - outBack(Math.min(t * 2, 1))) * 3, p.z + 0.15);
-        m.rotation.set(0, t * 14, 2.4);
-        if (Math.random() < 0.6) fx.drops(V(p.x, 1.6, p.z - 0.1), '#2b2024', 3, 1, 0.22);
+        m.position.set(p.x - 0.12, 1.42 + (1 - outBack(Math.min(t * 2, 1))) * 3 + Math.max(0, t - 0.85) * 12, p.z - 0.1);
+        m.rotation.z = 0.75 + Math.sin(t * 34) * 0.07;
+        head.rotation.y = Math.sin(t * 17) * 1.3; // twist and back
+        if (t < 0.85 && Math.random() < 0.6) fx.drops(V(p.x - 0.08, 1.12, p.z - 0.15), '#2b2024', 3, 1, 0.22);
       });
       m.leave();
       r.mood = 'hurt';
@@ -920,33 +907,49 @@ export async function createScene(canvas, hooks, cast) {
       const a = r.root.position.clone();
       const b = o.root.position.clone();
       const domes = [stage('dome'), stage('dome')];
+      const mid = a.clone().add(b).multiplyScalar(0.5);
+      const half = a.clone().sub(mid);
+      const across = V(half.z, 0, -half.x).setLength(Math.min(half.length(), 1.1)); // close enough to stay on the table
+      const span = half.length();
+      pointAt(null);
       setSticky(ev.i, false);
       setSticky(ev.j, false);
       say(r, 'panic', 'panic');
       say(o, 'panic', 'panic');
       sound('whoosh');
+      cut(() => V(mid.x + 1.4, 2.5 + span * 0.75, mid.z - (4 + span * 1.05) * tall()), mid.clone().setY(0.35), { fov: 44, ms: SHOW.swap, hard: false });
       await tween(420, (t) => [a, b].forEach((p, i) => domes[i].position.copy(p).setY((1 - t * t) * 5)));
       sound('clang');
       hit(0.12, a);
+      for (const p of [a, b]) fx.puff(p.clone().setY(0.08), { count: 7, size: 0.16, force: 2 });
       r.root.visible = o.root.visible = r.scarf.mesh.visible = o.scarf.mesh.visible = false;
       sound('drumroll');
+      // Squash on landing, then once and a half round each other, leaning into the bend.
       await tween(900, (t) => {
-        const k = smooth(t) * Math.PI * 3;
-        const mid = a.clone().add(b).multiplyScalar(0.5);
-        const d = a.clone().sub(mid);
-        const len = Math.max(d.length(), 0.6);
-        const base = Math.atan2(d.z, d.x);
-        domes.forEach((m, i) => m.position.set(mid.x + Math.cos(base + k + i * Math.PI) * len, 0.02 + Math.abs(Math.sin(t * 30)) * 0.06, mid.z + Math.sin(base + k + i * Math.PI) * len));
+        const turn = smooth(clamp((t - 0.12) / 0.88, 0, 1)) * Math.PI * 3;
+        const boing = Math.exp(-t * 9) * Math.sin(t * 40) * 0.16;
+        domes.forEach((m, i) => {
+          const s = i ? -1 : 1;
+          m.position.copy(mid).addScaledVector(half, Math.cos(turn) * s).addScaledVector(across, Math.sin(turn) * s);
+          m.position.y = 0.02 + (t > 0.12 ? Math.abs(Math.sin(t * 24 + i)) * 0.07 : 0);
+          m.scale.set(1 + boing * 0.6, 1 - boing, 1 + boing * 0.6);
+          m.rotation.z = Math.sin(turn) * 0.13 * s;
+        });
       });
       r.root.position.copy(b);
       o.root.position.copy(a);
       r.root.visible = o.root.visible = r.scarf.mesh.visible = o.scarf.mesh.visible = true;
       say(r, 'cheer', 'joy');
       say(o, 'idle', 'sad');
+      r.kick(10);
+      o.kick(6);
       sound('tada');
       pop('TA-DA!', top(r, 1), '#b48cff');
       for (const p of [a, b]) fx.spark(p.clone().setY(0.5), { color: '#d9c2ff', count: 26, force: 5, life: 0.8 });
-      await tween(SHOW.swap - 1320, (t) => domes.forEach((m) => (m.position.y = t * t * 6)));
+      await tween(SHOW.swap - 1320, (t) => domes.forEach((m) => {
+        m.position.y = t * t * 7;
+        m.rotation.x = 0.7 * t; // tipped back, to show who is there
+      }));
       domes.forEach((m) => m.leave());
     },
     async honey(_ev, r) {
@@ -954,60 +957,156 @@ export async function createScene(canvas, hooks, cast) {
       const p = r.root.position;
       sound('squelch');
       say(r, 'panic', 'panic');
+      closeUp(r, SHOW.honey, { far: 3.5, look: 0.98, height: 1.5 });
       await tween(SHOW.honey * 0.65, (t) => {
-        d.position.set(p.x + Math.cos(t * 12) * 0.4, 1.7 + (1 - outBack(Math.min(1, t * 2.5))) * 3, p.z + Math.sin(t * 12) * 0.4);
-        fx.drops(d.position, '#ffab0f', 1, 0.5, 0.9);
+        d.position.set(p.x + Math.cos(t * 12) * 0.28, 1.62 + (1 - outBack(Math.min(1, t * 2.5))) * 3, p.z + Math.sin(t * 12) * 0.28);
+        d.rotation.set(Math.sin(t * 12) * 0.22, 0, -0.35 - Math.cos(t * 12) * 0.22);
+        if (t > 0.2 && Math.random() < 0.5) fx.drops(d.position.clone().setY(1.05), '#ffab0f', 1, 0.3, 0.7);
       });
       setSticky(r.index, true);
       r.kick(-8);
       say(r, 'idle', 'sad');
       pop('STICKY!', top(r, 0.9), '#ffab0f');
-      await tween(SHOW.honey * 0.35, (t) => (d.position.y = 1.7 + t * 5));
+      await tween(SHOW.honey * 0.35, (t) => (d.position.y = 1.62 + t * t * 5));
       d.leave();
     },
     async wrap(_ev, r) {
       sound('whoosh');
+      closeUp(r, SHOW.wrap + 100);
       setWrap(r.index, true);
-      say(r, r.action === 'down' ? 'down' : 'idle', 'smug');
-      r.kick(8);
-      await tween(520, (t) => r.bubble?.scale.setScalar(Math.max(0.01, outBack(t))));
-      sound('pop');
-      pop('WRAPPED!', top(r, 1), '#8fdcff');
-      fx.spark(top(r, 0.6), { color: '#d8f5ff', count: 18, force: 3, life: 0.6 });
-      await wait(SHOW.wrap - 540);
-    },
-    async popped(_ev, r) {
-      bump(r);
-      [0, 60, 130, 190, 270].forEach((ms) => setTimeout(() => sound('pop'), ms));
-      pop('POP POP POP!', top(r, 1.1), '#8fdcff');
-      fx.drops(top(r, 0.55), '#cdf1ff', 30, 5);
-      await tween(220, (t) => r.bubble?.scale.setScalar(1 + t * 0.6));
-      setWrap(r.index, false);
+      const { bubble } = r;
       if (r.action !== 'down') say(r, 'idle', 'joy');
-      await wait(SHOW.popped - 240);
+      // Wound round and round, and pulled tight.
+      await tween(560, (t) => {
+        bubble.scale.setScalar(Math.max(0.01, outBack(t)));
+        bubble.rotation.y = calm ? 0 : (1 - smooth(t)) * Math.PI * -3;
+      });
+      sound('pop');
+      r.kick(-7);
+      if (r.action !== 'down') r.mood = 'smug';
+      pop('WRAPPED!', top(r, 1.35), '#8fdcff');
+      fx.spark(top(r, 0.6), { color: '#d8f5ff', count: 14, force: 3, life: 0.6 });
+      await tween(SHOW.wrap - 560, (t) => {
+        const w = Math.sin(t * 26) * Math.exp(-t * 5) * 0.07;
+        bubble.scale.set(1 + w, 1 - w, 1 + w);
+      });
+      bubble.scale.setScalar(1);
     },
+    // The bubbles take the knock: they go off all over, and the racer rocks back up like a skittle.
+    async popped(ev, r, race) {
+      closeUp(r, SHOW.popped + 100);
+      sound('bonk');
+      r.kick(-9);
+      hit(0.1);
+      const { bubble } = r;
+      const lying = r.pose.rotation.x;
+      const over = racers.find((o) => o !== r && o.live && o.root.position.distanceTo(r.root.position) < 0.5);
+      const next = race.events[race.events.indexOf(ev) + 1];
+      // Whoever ran into it bounces off, towards the square they are shoved to next.
+      if (over) hop(over, over.root.position.clone().lerp(next?.e === 'shove' ? at(next.lane, next.y) : over.root.position, 0.6), SHOW.popped, 1.7);
+      [0, 70, 150, 220, 310, 400].forEach((ms) => setTimeout(() => sound('pop'), ms));
+      pop('POP POP POP!', top(r, 1.35), '#8fdcff');
+      let gone = 0;
+      await tween(560, (t) => {
+        r.pose.rotation.x = lying - Math.sin(t * Math.PI * 2) * 0.3 * (1 - t);
+        bubble?.pop(t);
+        const w = calm ? 0 : Math.sin(t * 60) * 0.025;
+        bubble?.scale.set(1 + w, 1 - w, 1 + w);
+        if (t * 9 > gone) (gone++, fx.drops(top(r, 0.7).add(V(Math.sin(gone * 2.4) * 0.6, Math.cos(gone * 1.7) * 0.4, -0.35)), '#d9f4ff', 3, 2.5, 0.45));
+      });
+      r.pose.rotation.x = lying;
+      sound('pop');
+      setWrap(r.index, false);
+      fx.puff(top(r, 0.6), { color: '#e3f7ff', count: 10, size: 0.2, force: 2.4 });
+      fx.drops(top(r, 1), '#ff5d7a', 5, 3, 0.5); // that was the ribbon
+      r.kick(9);
+      if (r.action !== 'down') say(r, 'cheer', 'joy');
+      await wait(SHOW.popped - 560);
+      if (r.action === 'cheer') r.action = 'idle';
+    },
+    // In from the side, a deep breath, and HONK. They always turn round next, so the camera stays for that.
     async horn(_ev, r) {
       const h = stage('horn');
-      const p = r.root.position;
+      const bulb = part(h, 'bulb');
+      const p = r.root.position.clone();
       const s = p.x > 0 ? -1 : 1;
-      h.position.set(p.x + s * 1.05, 0.75, p.z);
-      h.rotation.z = s * Math.PI / 2;
-      await tween(300, (t) => h.scale.setScalar(Math.max(0.01, outBack(t))));
+      const waveMat = new THREE.MeshBasicMaterial({ color: '#fff1b8', transparent: true, depthWrite: false });
+      const waves = [0, 1].map(() => make(toot, waveMat));
+      waves.forEach((w) => (w.castShadow = false));
+      h.add(...waves);
+      h.rotation.y = Math.atan2(-s, -0.45); // from just behind, so that we look into it
+      h.scale.setScalar(0.8);
+      closeUp(r, SHOW.horn + SHOW.turn, { side: s * 0.5, far: 3.6, height: 1.3, look: 0.85 });
+      const place = (x) => h.position.set(p.x + s * x, 0.8, p.z + 0.42);
+      waves.forEach((w) => (w.visible = false));
+      await tween(400, (t) => {
+        const breath = smooth(clamp(t * 2 - 1, 0, 1));
+        place(1.16 + (1 - outBack(Math.min(1, t * 2))) * 2.5 + breath * 0.14);
+        bulb.scale.set(1 + breath * 0.22, 1 + breath * 0.22, 1 + breath * 0.1);
+      });
       sound('honk');
-      r.kick(14);
+      pop('HOOOONK!', V(p.x, 2, p.z), '#ffd34d');
+      hit(0.12);
+      r.kick(16);
       r.mood = 'panic';
-      pop('HOOOONK!', V(p.x, 1.6, p.z), '#ffd34d');
-      fx.ring(V(p.x, 0.3, p.z), { color: '#ffd34d', size: 2 });
-      await tween(SHOW.horn - 320, (t) => h.scale.set(1 + Math.sin(t * 50) * 0.08, 1 + Math.sin(t * 40) * 0.05, 1 + Math.sin(t * 50) * 0.08));
+      r.action = r.action === 'down' ? 'down' : 'panic';
+      r.air = true;
+      await tween(SHOW.horn - 400, (t) => {
+        const blast = Math.max(0, 1 - t * 1.5);
+        place(1.16 - Math.sin(Math.min(1, t * 3) * Math.PI) * 0.2 + Math.max(0, t - 0.75) * 14);
+        h.scale.set(0.8 + blast * (0.12 + Math.sin(t * 50) * 0.04), 0.8 + blast * (0.12 - Math.sin(t * 50) * 0.04), 0.8 + blast * 0.08);
+        bulb.scale.set(1 - blast * 0.2, 1 - blast * 0.5, 1);
+        r.root.position.set(p.x - s * Math.sin(t * Math.PI) * 0.12, p.y + Math.sin(Math.min(1, t * 1.25) * Math.PI) * 0.42, p.z);
+        waves.forEach((w, i) => {
+          const k = clamp(t * 2.2 - i * 0.35, 0, 1);
+          w.visible = k > 0 && k < 1;
+          w.position.set(0.055, 0, 0.65 + k * 0.75);
+          w.scale.setScalar(0.8 + k * 1.3);
+        });
+        waveMat.opacity = Math.max(0, 0.9 - t * 1.5);
+      });
+      r.root.position.copy(p);
+      r.air = false;
+      waveMat.dispose();
       h.leave();
     },
+    // Back in the spotlight: a bow, and roses.
     async encore(ev, r) {
+      if (!r) {
+        sound('fizzle');
+        hooks.pop('NOTHING TO REPEAT!', 0.5, 0.28, '#ffd34d');
+        return wait(SHOW.encore);
+      }
       sound('cheer');
       cheer(1);
-      hooks.pop(ev.card ? 'ENCORE!' : 'NOTHING TO REPEAT!', 0.5, 0.28, '#ffd34d');
-      for (const x of [-2.7, 2.7]) fx.confetti(V(x, 0.3, r ? r.root.position.z : 0), 30, 6, 0.02, 4);
-      r?.kick(8);
-      await wait(SHOW.encore);
+      const p = r.root.position.clone();
+      const up = r.action !== 'down';
+      const light = group(new THREE.Mesh(beam, beamMat), new THREE.Mesh(lit, litMat));
+      light.position.copy(p).setY(0.03);
+      scene.add(light);
+      closeUp(r, SHOW.encore, { far: 3.9, look: 0.85, height: 1.5, side: 0.7 });
+      hooks.pop('ENCORE!', 0.5, 0.24, '#ffd34d');
+      if (up) say(r, 'cheer', 'joy');
+      r.kick(8);
+      const roses = [[-0.95, -0.2], [0.95, -0.3], [-0.7, -0.75], [0.6, -0.85]].map(([x, z], i) => Object.assign(stage('rose'), { to: V(p.x + x, 0.06, p.z + z), wait: 0.08 + i * 0.09, lie: 2 + i * 1.9 }));
+      await tween(SHOW.encore, (t) => {
+        light.scale.set(Math.min(1, t * 9) * (1 - Math.max(0, t - 0.92) * 12), 1, Math.min(1, t * 9));
+        for (const f of roses) {
+          const k = clamp((t - f.wait) / 0.32, 0, 1);
+          f.visible = k > 0;
+          f.position.set(lerp(p.x + (f.to.x - p.x) * 3.2, f.to.x, k), 0.06 + Math.sin(k * Math.PI) * 1.1 + (1 - k) * 0.8, lerp(p.z - 3, f.to.z, k));
+          f.rotation.set(Math.PI / 2 - (1 - k) * 7, 0, f.lie);
+          f.scale.setScalar(0.72 - Math.max(0, t - 0.93) * 10);
+        }
+        const bow = clamp((t - 0.42) / 0.45, 0, 1);
+        if (up && bow > 0) {
+          if (r.action === 'cheer') say(r, 'idle', 'smug');
+          r.pose.rotation.x = Math.sin(bow * Math.PI) * 0.6;
+        }
+      });
+      if (up) r.pose.rotation.x = 0;
+      scene.remove(light);
+      roses.forEach((f) => f.leave());
     },
     // From the finish to the far end, over everybody in the lane.
     async baguette(ev) {
@@ -1019,14 +1118,18 @@ export async function createScene(canvas, hooks, cast) {
       sound('whirl');
       cut(() => V(x + 1.8, 2.5 * Math.sqrt(tall()), near - 4.2 * tall()), () => V(x, 0.4, near), { fov: 50, ms: 1900, hard: false });
       const left = new Set(ev.hits);
+      let bounce = -1;
       await tween(1700, (t) => {
         const z = lerp(from, to, t);
-        b.position.set(x, 0.24 + Math.abs(Math.sin(t * 22)) * 0.07, z);
+        const jump = clamp((t - bounce) * 6, 0, 1); // over whoever it has just hit
+        b.position.set(x, 0.2 + Math.abs(Math.sin(t * 22)) * 0.05 + Math.sin(jump * Math.PI) * 0.75, z);
         b.rotation.x = t * 26;
         if (Math.random() < 0.5) fx.puff(V(x, 0.08, z), { color: '#e9c98f', count: 2, size: 0.12, force: 1 });
         for (const i of [...left]) if (z > racers[i].root.position.z - 0.3) {
           left.delete(i);
           bump(racers[i]);
+          bounce = t;
+          fx.drops(V(x, 0.4, z), '#d9a050', 8, 4, 0.35); // crumbs
           act.topple({}, racers[i]);
         }
       });
@@ -1044,30 +1147,40 @@ export async function createScene(canvas, hooks, cast) {
       const from = live.map((r) => r.root.position.clone());
       const to = live.map((r) => at(ev.to[r.index].lane, ev.to[r.index].y));
       const z = from.reduce((s, p) => s + p.z, 0) / Math.max(1, from.length);
+      // Everybody hops on, spread out in the order they already stand in.
+      const angle = from.map((p) => Math.atan2(p.z - z, p.x || 0.01));
+      const order = [...angle].sort((a, b) => a - b);
+      const start = Math.atan2(angle.reduce((s, a, i) => s + Math.sin(a - (order.indexOf(a) / live.length) * Math.PI * 2), 0), angle.reduce((s, a) => s + Math.cos(a - (order.indexOf(a) / live.length) * Math.PI * 2), 0));
       const plate = stage('platter');
+      const seatAt = (i, turn) => {
+        const a = start + (order.indexOf(angle[i]) / live.length) * Math.PI * 2 + turn;
+        return V(Math.cos(a) * 1.95, 0.16, z + Math.sin(a) * 1.95);
+      };
       sound('whirl');
       hooks.pop('WHEEEEE!', 0.5, 0.28, '#58c4ff');
-      cut(() => V(0.4, 4.4 * Math.sqrt(tall()), z - 5 * tall()), V(0, 0, z), { fov: 46, ms: 1300, hard: false });
+      cut(() => V(0.4, 4.6 * Math.sqrt(tall()), z - 5.4 * tall()), V(0, 0.2, z), { fov: 46, ms: SHOW.lazy - 150, hard: false });
+      // On, once and a half round, which is what swaps left and right, and off again.
       await tween(SHOW.lazy, (t) => {
-        const k = smooth(t);
-        const lift = Math.sin(t * Math.PI);
-        plate.position.set(0, 0.06 + lift * 0.35, z);
-        plate.scale.setScalar(Math.max(0.01, Math.min(1, lift * 3)));
+        const on = clamp(t / 0.22, 0, 1);
+        const off = clamp((t - 0.76) / 0.24, 0, 1);
+        const turn = smooth(clamp((t - 0.14) / 0.66, 0, 1)) * Math.PI * 3;
+        plate.position.set(0, 0.03, z);
+        plate.rotation.y = -turn;
+        plate.scale.setScalar(Math.max(0.01, outBack(Math.min(1, on * 1.4)) * (1 - off ** 3)));
+        const lean = Math.sin(clamp((t - 0.14) / 0.66, 0, 1) * Math.PI);
         live.forEach((r, i) => {
-          // Once round, ending on the mirrored lane.
-          const a = k * Math.PI * 2;
-          const x = lerp(from[i].x, to[i].x, k);
-          const dz = from[i].z - z;
-          const rad = Math.hypot(x, dz) * 1;
-          const base = Math.atan2(dz, x);
-          r.root.position.set(Math.cos(base + a) * rad, 0.1 + lift * 0.4, z + Math.sin(base + a) * rad);
-          r.pose.rotation.y = -a;
+          const p = r.root.position.copy(seatAt(i, turn));
+          if (on < 1) p.lerpVectors(from[i], p, smooth(on)).add(V(0, Math.sin(on * Math.PI) * 0.8, 0));
+          if (off > 0) p.lerp(to[i], smooth(off)).add(V(0, Math.sin(off * Math.PI) * 0.8, 0));
+          r.pose.rotation.y = -turn - smooth(off) * Math.PI;
+          if (r.action !== 'down') r.pose.rotation.z = lean * 0.22;
         });
       });
       live.forEach((r, i) => {
-        r.pose.rotation.y = 0;
+        r.pose.rotation.y = r.pose.rotation.z = 0;
         r.air = false;
         r.root.position.copy(to[i]);
+        r.kick(-7);
       });
       plate.leave();
     },
@@ -1087,15 +1200,18 @@ export async function createScene(canvas, hooks, cast) {
       await wait(SHOW.yank - 1220);
     },
     async tilt(ev, _r, race) {
-      const fist = stage('fist', PARTY[(race.card.seat ?? 0) % PARTY.length]);
+      const fist = stage('fist');
+      fist.traverse((o) => o.material?.name === 'sleeve' && o.material.color.set(PARTY[(race.card.seat ?? 0) % PARTY.length]));
       const z = racers.filter((r) => r.live).reduce((s, r, _i, l) => s + r.root.position.z / l.length, 0);
       sound('whoosh');
       await tween(330, (t) => fist.position.set(-ev.d * 2.6, 0.7 + (1 - t * t * t) * 6, z));
       fx.puff(V(-ev.d * 2.6, 0.1, z), { count: 24, size: 0.35, force: 5, life: 0.9 });
       fx.ring(V(-ev.d * 2.6, 0.05, z), { size: 5, life: 0.7 });
-      pop('THUMP!', V(-ev.d * 2, 1, z), '#ff5d5d');
+      pop('THUMP!', V(-ev.d * 1.3, 0, z - 1.6), '#ff5d5d');
       tween(500, (t) => {
-        fist.position.y = 0.7 + Math.max(0, t - 0.3) * 9;
+        const flat = Math.exp(-t * 7) * Math.cos(t * 20) * 0.28;
+        fist.scale.set(1 + flat * 0.6, 1 - flat, 1 + flat * 0.6);
+        fist.position.y = 0.7 - flat * 0.6 + Math.max(0, t - 0.4) * 11;
         if (t === 1) fist.leave();
       });
       room.wave(-ev.d * 2.6, z, 0.6, 9);
@@ -1264,6 +1380,12 @@ export async function createScene(canvas, hooks, cast) {
     punch.flash = 0.12;
     racers.forEach((r) => r.live && r.action === 'idle' && (r.kick(4), (r.mood = 'panic'), setTimeout(() => r.action === 'idle' && (r.mood = 'calm'), 900)));
   };
+  // Meet every prop now, so that none of them makes the race stutter.
+  props.traverse((o) => (o.frustumCulled = false));
+  scene.add(props);
+  draw();
+  scene.remove(props);
+  props.traverse((o) => (o.frustumCulled = true));
   ready = true;
   renderer.setAnimationLoop(frame);
 

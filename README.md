@@ -37,6 +37,8 @@ moment when the race stops for meddling. The second time through the deck is a s
 - `art/build_models.py`: the cast, modelled in Blender. After changing it:
   `blender --background --factory-startup --python art/build_models.py -- <full path>/public/models/cast.glb <folder for previews>`
 - `node scripts/balance.mjs` simulates games. Run it after changing cards or payouts.
+- `public/props.js` and `art/build_props.py`: the props of the special cards, made the same way into `public/models/props.glb`.
+  Shrink that one with `npx @gltf-transform/cli quantize --quantize-normal 8 <props.glb> <props.glb>`.
 
 Games live in memory, so a server restart ends them. Run a single instance.
 

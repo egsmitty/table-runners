@@ -192,7 +192,7 @@ export async function createScene(canvas, hooks, cast) {
       }
       return { eye: V(drift * 1.8, 1.7 + Math.cos(now / 4300) * 0.25, -4.7 * t), look: V(0, 0.68, 0), fov: 38, k: 1.8 };
     }
-    if (mode === 'podium') return { eye: V(drift * 1.7, 1.9, PODIUM_Z - 6.2 * t), look: V(0, 0.95, PODIUM_Z), fov: 40, k: 2 };
+    if (mode === 'podium') return { eye: V(drift * 1.2, 2, PODIUM_Z - 7.1 * t), look: V(0, 0.95, PODIUM_Z), fov: 40, k: 2 };
     const live = racers.filter((r) => r.live).map((r) => r.root.position);
     const front = live.length ? Math.min(...live.map((p) => p.z)) : -LENGTH;
     const rear = live.length ? Math.max(...live.map((p) => p.z)) : -LENGTH;

@@ -441,7 +441,7 @@ socket.on('state', (next) => {
       play('bell');
       announce('meddle', 2, 3000);
       flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, can ? 'Use it now, or save it' : 'The race waits a moment'));
-      if (can) setTimeout(() => $('panel').scrollTo({ top: $('panel').scrollTop + document.querySelector('.tools').getBoundingClientRect().top - $('panel').getBoundingClientRect().top - 6, behavior: 'smooth' }), 60); // on a phone they could be out of sight
+      if (can) setTimeout(showTools, 60);
       caption('The race stops for meddling!', can ? 'First 2 players only.' : 'You have nothing left to use.', 'stunt');
     }
     render();
@@ -617,6 +617,15 @@ const worth = (s) => (told?.seq ? told.worth?.[s.id] ?? 0 : 0);
 const slipRow = (s) => h('div', { css: { '--c': COLORS[s.r] ?? '#2f5d5a' } }, s.side ? h('i', {}, '🎲') : h('img', { src: FACES[s.r], alt: '' }),
   h('span', { className: 'grow' }, h('b', {}, slipName(s)), h('small', { className: 'takers' }, (s.side ? ['Right', 'Wrong'] : ORDINAL.slice(0, 3)).map((label, i) => `${label} ${signed((s.risky ? s.bold : s.safe)[i] * MULT[state.raceNo - 1])}`).join('  '))), h('b', { className: tone(worth(s)) }, signed(worth(s))));
 
+// On a phone the tools could be out of sight when the race stops. Afterwards the standings come back.
+let scrolled = false;
+function showTools() {
+  const tools = document.querySelector('.live-now')?.getBoundingClientRect();
+  const panel = $('panel').getBoundingClientRect();
+  if (!tools || (tools.top >= panel.top && tools.bottom <= panel.bottom)) return;
+  scrolled = true;
+  $('panel').scrollTo({ top: $('panel').scrollTop + tools.top - panel.top - 8, behavior: 'smooth' });
+}
 let aiming = false;
 let sure = false; // the thump is once a game, so it asks twice
 function raceView() {
@@ -624,7 +633,11 @@ function raceView() {
   const me = state.players[state.me];
   const stopped = Boolean(state.meddling) && !scene.busy;
   const live = stopped && canMeddle();
-  if (!live) aiming = sure = false;
+  if (!live) {
+    aiming = sure = false;
+    if (scrolled) setTimeout(() => $('panel').scrollTo({ top: 0, behavior: 'smooth' }), 60);
+    scrolled = false;
+  }
   const mine = me.slips.map(slipOf);
   const total = mine.reduce((n, s) => n + worth(s), 0);
   const running = NAMES.map((_, r) => r).filter((r) => !board[r].out && !board[r].place);

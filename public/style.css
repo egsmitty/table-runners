@@ -238,6 +238,11 @@ body[data-phase="race"] #title div { top: 64px; } body[data-phase="race"] #title
   body[data-phase="bet"] #title b { font-size: 2.2rem; }
   dialog nav button { font-size: .9rem; }
 }
+@media (max-width: 899px) and (max-height: 760px) {
+  /* Everything to meddle with fits on a small phone without scrolling. */
+  .live-now { gap: 8px; grid-template-columns: minmax(0, 1fr); } .live-now .window { padding: 6px 12px; gap: 4px; } .live-now .window b { font-size: 1.2rem; } .live-now .window p { font-size: .88rem; line-height: 1.15; } .live-now .window .clock { padding: 3px 10px; font-size: 1.2rem; }
+  .live-now .gadget { padding: 5px 10px; } .live-now .gadget span small:first-child { display: none; } .live-now .thumps { gap: 4px; } .live-now .thumps p { font-size: .82rem; white-space: nowrap; }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   #panel { max-height: none !important; padding: 9px 12px; gap: 7px; } #bar { padding: 5px 8px; } .round { width: 38px; min-height: 38px; } #title div { top: 30%; }
   .steps { display: none; } .hand { gap: 6px; } .hand .playing { padding: 0 3px 7px; } .hand .playing em { margin: 0 -3px 4px; } .hand .playing > b { font-size: .98rem; } .hand .playing img, .hand .playing .glyph { width: 56px; height: 56px; }

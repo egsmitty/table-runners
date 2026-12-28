@@ -4,6 +4,14 @@ A 3D betting game for 2 to 6 players in the browser. Four household objects, out
 you sneak a card into the deck, bet on them, and hope yours doesn't go over the edge. An original game
 with its own rules, characters and art.
 
+**[Play it here](https://table-runners.onrender.com)**. It sleeps when nobody is playing, so the first visit can take a minute.
+
+![Placing a bet, a duck knocked off the table, an avocado in the gravy, and the winners' podium](docs/screenshots.jpg)
+
+Built with Three.js, Socket.IO and Express, without a build step. The characters are modelled in Blender by script,
+the music is improvised in the browser, and the rules run on the server so nobody can peek at the cards.
+Made with [Claude Code](https://claude.com/claude-code).
+
     npm install
     npm start        # http://localhost:3000
     npm test

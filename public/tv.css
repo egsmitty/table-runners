@@ -18,7 +18,7 @@ html.tv .round { width: 2.4rem; height: 2.4rem; min-height: 0; font-size: 1.1rem
 html.tv #zoom { top: 4.2rem; right: calc(var(--side) + 1.1rem); }
 html.tv #title, html.tv #count, html.tv #nameplate { right: var(--side); }
 html.tv #floaters { pointer-events: none; position: absolute; inset: 0 var(--side) 9rem 0; } html.tv #floaters span { font-size: 3.6rem; } html.tv #floaters small { font-size: 1.3rem; }
-html.tv #title b { font-size: 5rem !important; } html.tv #title span { font-size: 1.6rem !important; } html.tv[class] #title .out b { font-size: 6rem !important; }
+html.tv #title b { font-size: 5rem !important; } html.tv #title span { font-size: 1.6rem !important; } html.tv[class] #title .out b { font-size: 6rem !important; } html.tv[class] #title .cabinet-news b { font-size: 4.5rem !important; }
 html.tv #count div { font-size: 14rem; } html.tv #nameplate b { font-size: 3.4rem; } html.tv #nameplate span { font-size: 1.6rem; } html.tv #nameplate div { bottom: 11rem; }
 html.tv #pops span { font-size: 2.6rem; }
 html.tv #replay { top: 4.4rem; left: 1.1rem; font-size: 1.6rem; padding: .4rem 1rem; }

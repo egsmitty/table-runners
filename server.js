@@ -5,7 +5,8 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import * as rules from './game.js';
-import { BOT_NAMES, choosePlant, chooseSlip } from './bot.js';
+import { BOT_NAMES, choosePlant, chooseSlip, chooseStunt } from './bot.js';
+import { INTRO, REVEAL, showTime } from './public/shared.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -19,6 +20,7 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use('/three', express.static(`${root}node_modules/three/build`, { maxAge: '1d' }));
+app.use('/addons', express.static(`${root}node_modules/three/examples/jsm`, { maxAge: '1d' }));
 app.use(express.static(`${root}public`));
 app.get('/r/:code', (_req, res) => res.sendFile('index.html', { root: `${root}public` }));
 app.get('/healthz', (_req, res) => res.send('ok'));
@@ -83,9 +85,6 @@ function update(room) {
   schedule(room);
 }
 
-// How long the latest card takes to play out on screen.
-const showTime = (race) => 1700 + race.events.reduce((ms, { e }) => ms + ({ move: 330, shove: 120, fall: 900, finish: 700, cat: 1500, topple: 500, tilt: 700, slip: 300 }[e] ?? 0), 0);
-
 function schedule(room) {
   clearTimeout(room.timer);
   const { game } = room;
@@ -97,9 +96,18 @@ function schedule(room) {
     const key = `${game.raceNo}-${game.race.seq}`;
     if (room.shown !== key) {
       room.shown = key;
-      room.nextAt = Date.now() + (game.race.seq ? showTime(game.race) : 5500) * PACE;
+      room.nextAt = Date.now() + (game.race.seq ? REVEAL + showTime(game.race.events) + 450 : INTRO) * PACE;
     }
-    return later(Math.max(room.nextAt - Date.now(), 0), () => rules.advance(game));
+    return later(Math.max(room.nextAt - Date.now(), 0), () => {
+      const idle = game.players.filter((p) => absent(room, p));
+      if (game.race.seq > 3 && idle.length && !game.pending.length) {
+        const seat = game.players.indexOf(idle[randomInt(idle.length)]);
+        const stunt = chooseStunt(rules.viewFor(game, seat));
+        if (stunt?.type === 'fire') rules.fire(game, seat, stunt.target);
+        if (stunt?.type === 'thump') rules.thump(game, seat, stunt.d);
+      }
+      rules.advance(game);
+    });
   }
   const waiting = game.phase === 'bet' ? [game.players[rules.turnOf(game)]]
     : game.phase === 'plant' ? game.players.filter((p) => !p.planted)
@@ -219,6 +227,7 @@ io.on('connection', (socket) => {
   attempt('bet', ({ id }, seat) => rules.bet(room.game, seat, id));
   attempt('plant', ({ index }, seat) => rules.plant(room.game, seat, index));
   attempt('thump', ({ d }, seat) => rules.thump(room.game, seat, d));
+  attempt('fire', ({ target }, seat) => rules.fire(room.game, seat, target));
   attempt('ready', (_data, seat) => rules.ready(room.game, seat));
   inRoom('react', ({ emoji }, _reply, seat) => {
     if (!REACTIONS.includes(emoji)) return;

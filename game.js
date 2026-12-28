@@ -1,23 +1,24 @@
 // The rules of Table Runners. Only viewFor() output is ever sent to a player, so secrets stay secret.
 import { randomInt } from 'node:crypto';
+import { LANES, LENGTH, RACERS } from './public/shared.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
-export const LANES = 6;
-export const LENGTH = 9; // reach this row and you are over the finish line
 export const RACES = 3;
-export const RACERS = ['Dame Dribble', 'Prickly Keith', 'Popsworth', 'Wattson'];
-const DRAWN = 25; // cards from the pantry in each race
+export { LENGTH, RACERS };
+const DRAWN = 20; // racer cards in each deck
+const WILDS = [5, 7, 9]; // wild cards in each deck: every race is madder than the last
 const LAPS = 2; // times through the deck before dinner is served
-const HAND = 3; // DRAWN + HAND x MAX_PLAYERS must fit in the pantry
+const HAND = 3; // the decks and six hands must fit in the pantry
+export const GADGETS = ['cork', 'pepper', 'switch', 'honey'];
 
 // A racer slip pays by finishing place: 1st, 2nd, 3rd, anything else.
 const SLIP_PAY = [[9, 4, 1, -4], [7, 3, 1, -3], [5, 2, 1, -2]];
 export const SIDE = {
-  smash: { win: 4, lose: -2, test: (r) => r.racers.filter((x) => x.out).length >= 2 },
-  tidy: { win: 9, lose: -2, test: (r) => r.racers.filter((x) => x.out).length === 0 },
-  slip: { win: 3, lose: -2, test: (r) => r.slipped },
-  dinner: { win: 7, lose: -2, test: (r) => r.served },
+  smash: { win: 3, lose: -2, test: (r) => r.racers.filter((x) => x.out).length >= 2 },
+  tidy: { win: 14, lose: -2, test: (r) => r.racers.filter((x) => x.out).length === 0 },
+  slip: { win: 4, lose: -2, test: (r) => r.slipped },
+  dinner: { win: 14, lose: -2, test: (r) => r.served },
 };
 
 export function shuffle(list, rnd = randomInt) {
@@ -37,17 +38,17 @@ function pantry() {
     if (randomInt(2)) cards.push({ k: 'turn', r });
     else cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
   });
-  cards.push({ k: 'cat' }, { k: 'cat' }, { k: 'bell' }, { k: 'bell' }, { k: 'gravy' }, { k: 'gravy' });
-  cards.push({ k: 'tilt', d: -1 }, { k: 'tilt', d: 1 });
-  return cards;
+  const wilds = ['cat', 'cat', 'bell', 'bell', 'gravy', 'gravy', 'jelly', 'jelly', 'rocket', 'rocket', 'lazy', 'yank'].map((k) => ({ k }));
+  wilds.push({ k: 'tilt', d: -1 }, { k: 'tilt', d: 1 });
+  return { cards: shuffle(cards), wilds: shuffle(wilds) };
 }
 
 /* ---------- The race ---------- */
 
 export function newRace(deck, rnd = randomInt) {
   return {
-    racers: RACERS.map((_, i) => ({ lane: i + 1, y: 0, dir: 1, down: false, out: 0, place: 0 })),
-    all: deck, deck: shuffle(deck, rnd), lap: 1, gravy: [], placed: 0, falls: 0,
+    racers: RACERS.map((_, i) => ({ lane: i + 1, y: 0, dir: 1, down: false, stuck: 0, out: 0, place: 0 })),
+    all: deck, deck: shuffle(deck, rnd), lap: 1, gravy: [], jelly: [], placed: 0, falls: 0,
     slipped: false, served: false, over: false, seq: 0, card: null, events: [],
   };
 }
@@ -72,6 +73,7 @@ function step(race, i, dx, dy, shoved = false) {
   if (blocker >= 0) step(race, blocker, dx, dy, true);
   x.lane += dx;
   x.y += dy;
+  x.stuck = 0; // a good shove also frees you from honey
   race.events.push({ e: shoved ? 'shove' : 'move', i, lane: x.lane, y: x.y });
   settle(race, i);
 }
@@ -81,30 +83,94 @@ function topple(race, i) {
   race.events.push({ e: 'topple', i });
 }
 
-function checkGravy(race) {
-  race.racers.forEach((x, i) => {
-    if (!running(x) || x.down) return;
-    const at = race.gravy.findIndex((g) => g.lane === x.lane && g.y === x.y);
-    if (at < 0) return;
-    race.gravy.splice(at, 1);
-    race.slipped = true;
-    race.events.push({ e: 'slip', i, lane: x.lane, y: x.y });
-    topple(race, i);
-  });
+// Gravy topples you, jelly throws you two squares on. Both are used up, so this always ends.
+function checkSpills(race) {
+  for (let again = true; again; ) {
+    again = false;
+    race.racers.forEach((x, i) => {
+      if (!running(x)) return;
+      const on = (list) => list.findIndex((g) => g.lane === x.lane && g.y === x.y);
+      const gravy = on(race.gravy);
+      const jelly = on(race.jelly);
+      if (gravy >= 0 && !x.down) {
+        race.gravy.splice(gravy, 1);
+        race.slipped = again = true;
+        race.events.push({ e: 'slip', i, lane: x.lane, y: x.y });
+        topple(race, i);
+      } else if (jelly >= 0) {
+        race.jelly.splice(jelly, 1);
+        again = true;
+        leap(race, i, 2, 'bounce');
+      }
+    });
+  }
+}
+
+// Fly over everybody toward the finish, and shove whoever is in the landing spot.
+function leap(race, i, squares, e) {
+  const x = race.racers[i];
+  const y = Math.min(x.y + squares, LENGTH);
+  race.events.push({ e, i, from: { lane: x.lane, y: x.y }, lane: x.lane, y });
+  const blocker = race.racers.findIndex((o, j) => j !== i && running(o) && o.lane === x.lane && o.y === y);
+  if (blocker >= 0) step(race, blocker, 0, 1, true);
+  Object.assign(x, { y, down: false, stuck: 0 });
+  settle(race, i);
 }
 
 function tilt(race, d) {
   race.events.push({ e: 'tilt', d });
-  race.racers.forEach((x, i) => {
-    if (!running(x)) return;
+  // From the low side up. Honey holds, and whoever slides into someone stuck stays put too.
+  const order = race.racers.map((_, i) => i).filter((i) => running(race.racers[i])).sort((a, b) => d * (race.racers[b].lane - race.racers[a].lane));
+  const moved = [];
+  for (const i of order) {
+    const x = race.racers[i];
+    if (x.stuck || race.racers.some((o) => o !== x && running(o) && o.lane === x.lane + d && o.y === x.y)) continue;
     x.lane += d;
     race.events.push({ e: 'slide', i, lane: x.lane, y: x.y });
-    settle(race, i);
-  });
+    moved.push(i);
+  }
+  moved.forEach((i) => settle(race, i));
+}
+
+function spill(race, kind, count, rnd) {
+  const spots = [];
+  for (let lane = 0; lane < LANES; lane++) for (let y = 2; y < LENGTH - 1; y++) {
+    const taken = [...race.gravy, ...race.jelly].some((g) => g.lane === lane && g.y === y) || race.racers.some((o) => running(o) && o.lane === lane && o.y === y);
+    if (!taken) spots.push({ lane, y });
+  }
+  for (const g of shuffle(spots, rnd).slice(0, count)) {
+    race[kind].push(g);
+    race.events.push({ e: kind, ...g });
+  }
+}
+
+const byDistance = (race) => race.racers.map((_, i) => i).filter((i) => running(race.racers[i])).sort((a, b) => race.racers[b].y - race.racers[a].y || a - b);
+
+// Gadgets are aimed by a player in the middle of a race.
+function gadget(race, kind, i) {
+  const x = race.racers[i];
+  if (!running(x)) return race.events.push({ e: 'fizzle', i });
+  if (kind === 'cork') leap(race, i, 3, 'cork');
+  else if (kind === 'pepper') {
+    race.events.push({ e: 'sneeze', i });
+    for (let n = 0; n < 2 && running(x); n++) step(race, i, 0, -1, true);
+  } else if (kind === 'honey') {
+    x.stuck = 2;
+    race.events.push({ e: 'honey', i });
+  } else {
+    const order = byDistance(race);
+    const at = order.indexOf(i);
+    const j = order[at - 1] ?? order[at + 1]; // whoever is just ahead; the leader gets the one behind
+    if (j === undefined) return race.events.push({ e: 'fizzle', i });
+    const o = race.racers[j];
+    [x.lane, x.y, o.lane, o.y] = [o.lane, o.y, x.lane, x.y];
+    x.stuck = o.stuck = 0;
+    race.events.push({ e: 'swap', i, j });
+  }
 }
 
 function finishStep(race) {
-  checkGravy(race);
+  checkSpills(race);
   const left = race.racers.filter(running).length;
   if (race.placed >= 3 || !left) race.over = true;
   else if (race.deck?.length === 0) {
@@ -119,46 +185,47 @@ function finishStep(race) {
 // Turn over the next card.
 export function flip(race, rnd = randomInt) {
   if (race.over) return;
-  if (!race.deck) race.deck = shuffle(race.all, rnd);
+  const rush = !race.deck;
+  if (rush) race.deck = shuffle(race.all, rnd);
   // Cards for racers who are gone are thrown away unseen.
   let card = race.deck.pop();
   const wasted = (c) => c.r !== undefined && !running(race.racers[c.r]);
   while (wasted(card) && race.deck.length) card = race.deck.pop();
   race.card = card;
-  race.events = [];
+  race.events = rush ? [{ e: 'rush' }] : [];
   const x = race.racers[card.r];
   if (card.k === 'cat') {
-    const up = race.racers.map((o, i) => i).filter((i) => running(race.racers[i]));
-    const lead = up.sort((a, b) => race.racers[b].y - race.racers[a].y)[0];
+    const lead = byDistance(race)[0];
     race.events.push({ e: 'cat', i: lead, lane: race.racers[lead].lane, y: race.racers[lead].y });
     for (let n = 0; n < 2 && running(race.racers[lead]); n++) step(race, lead, 0, -1, true);
   } else if (card.k === 'bell') {
     race.events.push({ e: 'bell' });
-    const order = race.racers.map((_, i) => i).sort((a, b) => race.racers[b].y - race.racers[a].y);
-    for (const i of order) if (running(race.racers[i]) && !race.racers[i].down) step(race, i, 0, race.racers[i].dir);
+    for (const i of byDistance(race)) {
+      const o = race.racers[i];
+      if (running(o) && !o.down && !o.stuck) step(race, i, 0, o.dir);
+    }
   } else if (card.k === 'tilt') tilt(race, card.d);
-  else if (card.k === 'gravy') {
-    const spots = [];
-    for (let lane = 1; lane < LANES - 1; lane++) for (let y = 2; y < LENGTH - 1; y++) {
-      const taken = race.gravy.some((g) => g.lane === lane && g.y === y) || race.racers.some((o) => running(o) && o.lane === lane && o.y === y);
-      if (!taken) spots.push({ lane, y });
-    }
-    for (const g of shuffle(spots, rnd).slice(0, 3)) {
-      race.gravy.push(g);
-      race.events.push({ e: 'gravy', ...g });
-    }
+  else if (card.k === 'gravy' || card.k === 'jelly') spill(race, card.k, 3, rnd);
+  else if (card.k === 'rocket') leap(race, byDistance(race).at(-1), 3, 'cork');
+  else if (card.k === 'lazy') {
+    for (const o of race.racers) if (running(o)) Object.assign(o, { lane: LANES - 1 - o.lane, stuck: 0 });
+    race.events.push({ e: 'lazy', to: race.racers.map((o) => (running(o) ? { lane: o.lane, y: o.y } : null)) });
+  } else if (card.k === 'yank') {
+    race.events.push({ e: 'yank' });
+    byDistance(race).slice(0, -1).forEach((i) => !race.racers[i].down && !race.racers[i].stuck && topple(race, i));
   } else if (!running(x)) race.events.push({ e: 'dud', i: card.r });
-  else if (card.k === 'trip') x.down ? race.events.push({ e: 'dud', i: card.r }) : topple(race, card.r);
-  else {
-    if (x.down) {
-      x.down = false;
-      race.events.push({ e: 'rise', i: card.r });
-    } else if (card.k === 'turn') {
-      x.dir *= -1;
-      race.events.push({ e: 'turn', i: card.r, dir: x.dir });
-    } else if (card.k === 'veer') step(race, card.r, card.d, x.dir);
-    else for (let n = 0; n < card.n && running(x); n++) step(race, card.r, 0, x.dir);
-  }
+  else if (x.stuck) {
+    x.stuck--;
+    race.events.push({ e: 'stuck', i: card.r, left: x.stuck });
+  } else if (card.k === 'trip') x.down ? race.events.push({ e: 'dud', i: card.r }) : topple(race, card.r);
+  else if (x.down) {
+    x.down = false;
+    race.events.push({ e: 'rise', i: card.r });
+  } else if (card.k === 'turn') {
+    x.dir *= -1;
+    race.events.push({ e: 'turn', i: card.r, dir: x.dir });
+  } else if (card.k === 'veer') step(race, card.r, card.d, x.dir);
+  else for (let n = card.n + race.lap - 1; n > 0 && running(x); n--) step(race, card.r, 0, x.dir); // sugar rush: one more square
   finishStep(race);
 }
 
@@ -180,7 +247,7 @@ export const createGame = () => ({ phase: 'lobby', players: [], raceNo: 0, first
 
 export function addPlayer(game, id, name, bot = false) {
   if (game.players.length >= MAX_PLAYERS) return false;
-  game.players.push({ id, name, bot, coins: 5, thump: true, slips: [], hand: [], planted: null, ready: false, gain: 0 });
+  game.players.push({ id, name, bot, coins: 5, thump: true, gadget: null, slips: [], hand: [], planted: null, ready: false, gain: 0 });
   return true;
 }
 
@@ -199,9 +266,11 @@ export function start(game) {
 
 function nextRace(game) {
   game.raceNo++;
-  const cards = shuffle(pantry());
-  game.deck = cards.splice(0, DRAWN);
-  for (const p of game.players) Object.assign(p, { slips: [], hand: cards.splice(0, HAND), planted: null, ready: false, gain: 0 });
+  const { cards, wilds } = pantry();
+  game.deck = [...cards.splice(0, DRAWN), ...wilds.splice(0, WILDS[game.raceNo - 1])];
+  const rest = shuffle([...cards, ...wilds]);
+  game.pending = [];
+  for (const p of game.players) Object.assign(p, { slips: [], hand: rest.splice(0, HAND), gadget: GADGETS[randomInt(GADGETS.length)], planted: null, ready: false, gain: 0 });
   game.market = [
     ...RACERS.flatMap((_, r) => SLIP_PAY.map((pay, tier) => ({ id: `r${r}-${tier}`, r, tier, pay, owner: null }))),
     ...Object.entries(SIDE).map(([side, s]) => ({ id: side, side, win: s.win, lose: s.lose, owner: null })),
@@ -243,8 +312,17 @@ export function plant(game, seat, index) {
   return null;
 }
 
+// What happens next in a race: whatever a player has queued up, or else the next card.
 export function advance(game) {
-  flip(game.race);
+  const { race } = game;
+  const stunt = game.pending.shift();
+  if (stunt) {
+    race.card = { k: stunt.kind, seat: stunt.seat, d: stunt.d, r: stunt.target, stunt: true };
+    race.events = [];
+    if (stunt.kind === 'thump') tilt(race, stunt.d);
+    else gadget(race, stunt.kind, stunt.target);
+    finishStep(race);
+  } else flip(race);
   afterStep(game);
 }
 
@@ -254,12 +332,17 @@ export function thump(game, seat, d) {
   if (!p.thump) return 'You already thumped the table tonight.';
   if (d !== 1 && d !== -1) return 'Left or right?';
   p.thump = false;
-  const { race } = game;
-  race.card = { k: 'thump', d, seat };
-  race.events = [];
-  tilt(race, d);
-  finishStep(race);
-  afterStep(game);
+  game.pending.push({ kind: 'thump', seat, d });
+  return null;
+}
+
+export function fire(game, seat, target) {
+  const p = game.players[seat];
+  if (game.phase !== 'race' || game.race.over) return 'Only during a race.';
+  if (!p.gadget) return 'You already used your gadget.';
+  if (!Number.isInteger(target) || !game.race.racers[target] || !running(game.race.racers[target])) return 'Pick someone who is still running.';
+  game.pending.push({ kind: p.gadget, seat, target });
+  p.gadget = null;
   return null;
 }
 
@@ -267,6 +350,9 @@ function afterStep(game) {
   if (!game.race.over) return;
   const order = ranking(game.race);
   game.result = order;
+  // A thump that came too late is handed back.
+  for (const s of game.pending) if (s.kind === 'thump') game.players[s.seat].thump = true;
+  game.pending = [];
   for (const s of game.market) if (s.owner !== null) s.paid = worth(s, game.race, order) * game.raceNo;
   for (const [i, p] of game.players.entries()) {
     const before = p.coins;
@@ -295,6 +381,7 @@ export function viewFor(game, seat, ctx = {}) {
   const me = game.players[seat];
   const playing = game.phase !== 'lobby';
   const { race } = game;
+  const order = playing && ranking(race);
   return {
     phase: game.phase, me: seat, host: ctx.host, raceNo: game.raceNo, races: RACES,
     players: game.players.map((p, i) => ({
@@ -302,9 +389,9 @@ export function viewFor(game, seat, ctx = {}) {
       online: ctx.online?.[i] ?? true,
     })),
     ...(playing && {
-      turn: turnOf(game), market: game.market, open: available(game.market).map((s) => s.id), round: game.pick < game.players.length ? 1 : 2,
-      form: formGuide(game.deck), hand: me.hand, planted: me.planted, result: game.phase === 'payout' || game.phase === 'final' ? game.result : null,
-      race: { racers: race.racers, gravy: race.gravy, seq: race.seq, card: race.card, events: race.events, lap: race.lap, left: race.deck?.length ?? race.all.length, over: race.over, served: race.served },
+      turn: turnOf(game), market: game.market.map((s) => (game.phase === 'race' && s.owner !== null ? { ...s, now: worth(s, race, order) * game.raceNo } : s)), open: available(game.market).map((s) => s.id), round: game.pick < game.players.length ? 1 : 2,
+      form: formGuide(game.deck), hand: me.hand, planted: me.planted, gadget: me.gadget, queued: game.pending.map((s) => ({ kind: s.kind, seat: s.seat })), result: game.phase === 'payout' || game.phase === 'final' ? game.result : null,
+      race: { racers: race.racers, gravy: race.gravy, jelly: race.jelly, seq: race.seq, card: race.card, events: race.events, lap: race.lap, left: race.deck?.length ?? race.all.length, over: race.over, served: race.served },
     }),
   };
 }

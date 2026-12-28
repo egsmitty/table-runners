@@ -1,12 +1,13 @@
 // Bots know what a player knows: the form guide, the open slips and their own secret card.
 import { randomInt } from 'node:crypto';
 import { flip, newRace, worth } from './game.js';
+import { LANES } from './public/shared.js';
 
 export const BOT_NAMES = ['Auntie Crumb', 'Uncle Gravy', 'Lady Doily', 'Sir Spoon', 'Napkin Ned', 'Old Mustard'];
 
 // Rebuild a plausible deck from the public form guide, then run it a few times.
 function guessDeck(view) {
-  const cards = [{ k: 'cat' }, { k: 'bell' }, { k: 'gravy' }, { k: 'tilt', d: randomInt(2) ? 1 : -1 }];
+  const cards = [{ k: 'cat' }, { k: 'bell' }, { k: 'gravy' }, { k: 'jelly' }, { k: 'rocket' }, { k: 'tilt', d: randomInt(2) ? 1 : -1 }];
   view.form.forEach((f, r) => {
     for (let i = 0; i < f.veers; i++) cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
     for (let i = 0; i < f.mishaps; i++) cards.push({ k: randomInt(2) ? 'trip' : 'turn', r });
@@ -38,4 +39,27 @@ export function choosePlant(view) {
     return c.r === undefined ? good : mine.includes(c.r) ? good : -good / 2;
   };
   return view.hand.map((c, i) => [score(c), i]).sort((a, b) => b[0] - a[0])[0][1];
+}
+
+// Now and then a bot does something about the race.
+export function chooseStunt(view) {
+  const { racers } = view.race;
+  const alive = racers.map((_, i) => i).filter((i) => !racers[i].out && !racers[i].place);
+  if (!alive.length || view.race.over) return null;
+  const mine = view.market.filter((s) => s.owner === view.me && !s.side).map((s) => s.r);
+  const friends = alive.filter((i) => mine.includes(i));
+  const lead = [...alive].sort((a, b) => racers[b].y - racers[a].y)[0];
+  const rival = mine.includes(lead) ? undefined : lead;
+  if (view.gadget) {
+    const helps = view.gadget === 'cork' || (view.gadget === 'switch' && friends.length && !friends.includes(lead));
+    const target = helps ? friends[0] : rival;
+    if (target !== undefined && randomInt(3) === 0) return { type: 'fire', target };
+  }
+  if (view.players[view.me].thump && randomInt(4) === 0) {
+    for (const d of [-1, 1]) {
+      const edge = d < 0 ? 0 : LANES - 1;
+      if (alive.some((i) => racers[i].lane === edge && !mine.includes(i)) && !friends.some((i) => racers[i].lane === edge)) return { type: 'thump', d };
+    }
+  }
+  return null;
 }

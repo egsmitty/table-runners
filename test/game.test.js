@@ -40,8 +40,46 @@ test('thumping while the deck waits to be shuffled is safe', () => {
   assert.equal(game.race.deck, null);
   assert.equal(g.thump(game, 0, 1), null);
   assert.ok(g.thump(game, 0, 1), 'only once');
-  g.advance(game);
+  g.advance(game); // the thump
+  assert.equal(game.race.racers[0].lane, 2);
+  g.advance(game); // the last card
   assert.ok(game.race.served);
+});
+
+test('gadgets: cork, pepper, honey and the switch', () => {
+  const game = newGame(4);
+  game.phase = 'race';
+  game.race = stacked(...Array.from({ length: 9 }, () => ({ k: 'go', r: 3, n: 1 })));
+  const { racers } = game.race;
+  ['cork', 'pepper', 'honey', 'switch'].forEach((k, i) => (game.players[i].gadget = k));
+  assert.equal(g.fire(game, 0, 0), null);
+  assert.ok(g.fire(game, 0, 0), 'one each');
+  g.advance(game);
+  assert.equal(racers[0].y, 3);
+  g.fire(game, 1, 0);
+  g.advance(game);
+  assert.equal(racers[0].y, 1);
+  g.fire(game, 2, 3);
+  g.advance(game);
+  run(game.race, 2);
+  assert.equal(racers[3].y, 0, 'honey eats two cards');
+  run(game.race, 1);
+  assert.equal(racers[3].y, 1);
+  g.fire(game, 3, 1); // swaps with the racer just ahead, here Wattson
+  g.advance(game);
+  assert.deepEqual([racers[1].y, racers[1].lane, racers[3].lane], [1, 4, 2]);
+});
+
+test('jelly bounces, honey survives a tilt, and the second lap is a sugar rush', () => {
+  const race = stacked({ k: 'go', r: 0, n: 1 }, { k: 'tilt', d: -1 });
+  race.jelly = [{ lane: 1, y: 1 }];
+  race.racers[1].stuck = 2;
+  g.flip(race);
+  assert.equal(race.racers[0].y, 3);
+  g.flip(race);
+  assert.deepEqual(race.racers.map((x) => x.lane), [0, 2, 3, 4], 'those behind the stuck one are held up');
+  g.flip(race);
+  assert.equal(race.events[0].e, 'rush');
 });
 
 function newGame(n) {
@@ -74,8 +112,9 @@ test('200 whole games with 2 to 6 players end properly', () => {
       if (game.phase === 'bet') assert.equal(g.bet(game, g.turnOf(game), chooseSlip(g.viewFor(game, g.turnOf(game)), 2)), null);
       else if (game.phase === 'plant') seats.forEach((i) => assert.equal(g.plant(game, i, choosePlant(g.viewFor(game, i))), null));
       else if (game.phase === 'race') {
-        if (steps % 23 === 0) g.thump(game, t % game.players.length, 1);
-        else g.advance(game);
+        if (steps % 7 === 0) g.thump(game, t % game.players.length, 1);
+        if (steps % 5 === 0) g.fire(game, steps % game.players.length, steps % 4);
+        g.advance(game);
         const spots = game.race.racers.filter((x) => !x.out && !x.place).map((x) => `${x.lane},${x.y}`);
         assert.equal(new Set(spots).size, spots.length, 'nobody shares a square');
       } else seats.forEach((i) => g.ready(game, i));

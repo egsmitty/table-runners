@@ -7,6 +7,8 @@ import { Server } from 'socket.io';
 import * as rules from './game.js';
 import { BOT_NAMES, choosePlant, chooseSlip, chooseStunt, hunch } from './bot.js';
 import { introTime, showTime } from './public/shared.js';
+import { createDesk } from './cabinet-desk.js';
+import { openStore } from './store.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -62,6 +64,7 @@ const tvOn = (room) => Boolean(room.tv) && isOnline(room, TV);
 const onTv = (room) => Boolean(room?.tv && !room.phones);
 // Somebody has to see it, or the clocks stop. A race on the TV waits for the TV, and does not mind phones that went to sleep.
 const watched = (room) => (onTv(room) && room.game.phase === 'race' ? tvOn(room) : anyone(room));
+const desk = createDesk({ store: openStore(), seatOf, people, send: (room, id, event, data) => io.to(channel(room, id)).emit(event, data) }); // the trophy cabinet
 
 function awayFor(room, p) {
   if (p.bot || isOnline(room, p.id)) {
@@ -107,6 +110,7 @@ function update(room) {
   }
   schedule(room); // sets the clock that everyone is about to be shown
   sync(room);
+  desk.watch(room);
 }
 
 function schedule(room) {
@@ -191,6 +195,7 @@ io.on('connection', (socket) => {
     socket.join(channel(r, id));
     r.away.delete(id);
     if (id === TV) r.phones = false; // it is back, so the race is on the TV again
+    desk.forget(r, id); // a new page has not been told anything yet
     update(r);
   };
 
@@ -287,6 +292,7 @@ io.on('connection', (socket) => {
     reply({ ok: true });
     update(room);
   });
+  desk.serve({ on, inRoom, where: () => ({ room, me }), update });
   const attempt = (event, fn) => inRoom(event, (data, reply, seat) => {
     const error = fn(data, seat);
     reply(error ? { error } : { ok: true });

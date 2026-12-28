@@ -45,7 +45,7 @@ export function watchTv({ tv, phase }, carryOn) {
 
 /* ---------- On the TV ---------- */
 
-export function createTv({ h, show, send, scene, now, bar, names, slips, text }) {
+export function createTv({ h, cabinet, show, send, scene, now, bar, names, slips, text }) {
   const { SHORT, COLORS, FACES } = names;
   const { slipOf, slipName, worth, standings } = slips;
   const { ORDINAL, SIDES, signed, tone, plural, list, whyOver } = text;
@@ -95,6 +95,7 @@ export function createTv({ h, show, send, scene, now, bar, names, slips, text })
           return h('li', { className: `${p ? '' : 'empty'} ${p && !p.online ? 'away' : ''} ${fresh.includes(p?.name) ? 'fresh' : ''}` }, h('b', {}, p?.name ?? 'Empty seat'),
             p ? h('button', { 'aria-label': `Remove ${p.name}`, onclick: () => send('lobby', { change: 'remove', seat: i }) }, '✕') : null);
         })),
+        cabinet.tv(),
         h('div', { className: 'row' }, state.players.length < 6 ? h('button', { onclick: () => send('lobby', { change: 'bot' }) }, 'Add a bot') : null,
           h('button', { className: 'main', disabled: few, onclick: () => send('lobby', { change: 'start' }) }, few ? 'Waiting for players' : 'Start the first race')),
         h('p', { className: 'soft' }, state.players[state.host] ? `${state.players[state.host].name} can also start from their phone.` : 'This screen shows the race. Everybody bets on their own phone, the owner of this screen too.')));
@@ -166,7 +167,7 @@ export function createTv({ h, show, send, scene, now, bar, names, slips, text })
     show(h('h1', {}, `${list(winners)} ${winners.length > 1 ? 'win' : 'wins'}!`),
       h('table', {}, h('thead', {}, h('tr', {}, ['Race', '1', '2', '3', 'Coins'].map((t) => h('th', {}, t)))),
         h('tbody', {}, order.map((p) => h('tr', {}, h('td', {}, `${1 + order.filter((q) => q.coins > p.coins).length}. ${p.name}`), p.history.map((n) => h('td', { className: tone(n) }, signed(n))), h('td', {}, coins(p.coins)))))),
-      best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${state.players[best.seat].name}, ${best.side ? slipName(best) : `${CAST[best.who].name}${best.risky ? ' (risky)' : ''}`} in race ${best.raceNo}, ${signed(best.paid)}.`) : null,
+      best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${state.players[best.seat].name}, ${best.side ? slipName(best) : `${CAST[best.who].name}${best.risky ? ' (risky)' : ''}`} in race ${best.raceNo}, ${signed(best.paid)}.`) : null, cabinet.tv(),
       h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again'), h('p', { className: 'soft' }, `${state.players[state.host]?.name ?? 'The host'} can also do that from their phone.`));
   }
 

@@ -9,10 +9,13 @@ export function toggleMute() {
   if (off) speechSynthesis?.cancel();
   return off;
 }
-addEventListener('pointerdown', () => {
-  ctx ??= new AudioContext();
-  ctx.resume();
-});
+// Browsers only allow sound after a real tap, click or key, and phones count the release, not the press.
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+  addEventListener(type, () => {
+    ctx ??= new AudioContext();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }, { capture: true, passive: true });
+}
 
 function tone(from, to, ms, { type = 'sine', gain = 0.15, delay = 0 } = {}) {
   const t = ctx.currentTime + delay / 1000;

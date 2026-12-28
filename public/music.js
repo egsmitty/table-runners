@@ -2,10 +2,10 @@
 import { audio, muted } from './sound.js';
 
 const SONGS = {
-  lounge: { bpm: 92, root: 50, chords: [[0, 4, 7, 11], [9, 12, 16, 19], [2, 5, 9, 12], [7, 11, 14, 17]], scale: [0, 2, 4, 7, 9], swing: 0.3, lead: 'triangle', drums: 'brush' },
-  supper: { bpm: 124, root: 53, chords: [[0, 4, 7, 10], [5, 9, 12, 15], [0, 4, 7, 10], [7, 11, 14, 17]], scale: [0, 3, 4, 7, 9, 10], swing: 0.3, lead: 'square', drums: 'swing' },
-  storm: { bpm: 132, root: 45, chords: [[0, 3, 7, 10], [8, 12, 15, 19], [5, 8, 12, 15], [7, 11, 14, 17]], scale: [0, 2, 3, 7, 8, 11], swing: 0, lead: 'sawtooth', drums: 'gallop' },
-  disco: { bpm: 126, root: 48, chords: [[0, 3, 7, 10], [5, 8, 12, 15], [10, 14, 17, 20], [3, 7, 10, 14]], scale: [0, 3, 5, 7, 10], swing: 0, lead: 'sawtooth', drums: 'four' },
+  lounge: { bpm: 92, root: 50, chords: [[0, 4, 7, 11], [9, 12, 16, 19], [2, 5, 9, 12], [7, 11, 14, 17]], scale: [0, 2, 4, 7, 9], swing: 0.3, lead: 'triangle', drums: 'brush', level: 1.5 },
+  supper: { bpm: 124, root: 53, chords: [[0, 4, 7, 10], [5, 9, 12, 15], [0, 4, 7, 10], [7, 11, 14, 17]], scale: [0, 3, 4, 7, 9, 10], swing: 0.3, lead: 'square', drums: 'swing', level: 0.95 },
+  storm: { bpm: 132, root: 45, chords: [[0, 3, 7, 10], [8, 12, 15, 19], [5, 8, 12, 15], [7, 11, 14, 17]], scale: [0, 2, 3, 7, 8, 11], swing: 0, lead: 'sawtooth', drums: 'gallop', level: 0.95 },
+  disco: { bpm: 126, root: 48, chords: [[0, 3, 7, 10], [5, 8, 12, 15], [10, 14, 17, 20], [3, 7, 10, 14]], scale: [0, 3, 5, 7, 10], swing: 0, lead: 'sawtooth', drums: 'four', level: 0.95 },
 };
 let song = SONGS.lounge;
 let boost = 0;
@@ -82,11 +82,13 @@ function playStep(ctx, t, sixteenth) {
   const chord = chords[bar % chords.length];
   if (n === 0 && bar % 4 === 0) motif = Array.from({ length: 16 }, (_, i) => (Math.random() < (i % 4 === 0 ? 0.6 : i % 2 ? 0.18 : 0.42) ? Math.floor(Math.random() * scale.length * 1.6) : null));
   const long = sixteenth * 3.4;
+  // The bass again an octave up, because phone and laptop speakers cannot play the low one.
+  if (n % 4 === 0) note(ctx, t, root + chord[drums === 'swing' || drums === 'brush' ? [0, 2, 1, 2][n / 4] : 0], sixteenth * 2, { gain: 0.09, cut: 2200 });
   if (drums === 'brush') {
     if (n % 4 === 0) note(ctx, t, root - 12 + chord[[0, 1, 2, 1][n / 4]], long, { gain: 0.16, cut: 700 });
     if (n % 8 === 4) drum(ctx, t, 'snare', 0.3);
     if (n % 4 === 0 || n % 8 === 6) drum(ctx, t, 'hat', 0.6);
-    if (n === 0) chord.forEach((c) => note(ctx, t, root + 12 + c, sixteenth * 13, { type: 'sine', gain: 0.035 }));
+    if (n === 0) chord.forEach((c) => note(ctx, t, root + 12 + c, sixteenth * 13, { type: 'triangle', gain: 0.05 }));
   }
   if (drums === 'swing') {
     if (n % 2 === 0) note(ctx, t, root - 12 + chord[[0, 2, 1, 2, 3, 2, 1, 2][n / 2]], sixteenth * 1.8, { type: 'triangle', gain: 0.2, cut: 900 });
@@ -110,7 +112,7 @@ function playStep(ctx, t, sixteenth) {
     if ([3, 6, 11, 14].includes(n)) chord.forEach((c) => note(ctx, t, root + 12 + c, 0.12, { type: 'sawtooth', gain: 0.026, cut: 2600 }));
   }
   const m = motif[(n + (bar % 4 === 3 ? 4 : 0)) % 16];
-  if (m !== null && m !== undefined && bar % 8 > 1) note(ctx, t, root + 24 + scale[m % scale.length] + 12 * Math.floor(m / scale.length), sixteenth * 1.7, { type: lead, gain: lead === 'triangle' ? 0.07 : 0.032, cut: 2600, slide: Math.random() < 0.2 });
+  if (m !== null && m !== undefined && (bar < 2 || bar % 8 > 1)) note(ctx, t, root + 24 + scale[m % scale.length] + 12 * Math.floor(m / scale.length), sixteenth * 1.7, { type: lead, gain: lead === 'triangle' ? 0.12 : 0.05, cut: 2600, slide: Math.random() < 0.2 });
 }
 
 // Wake up often, but only ever write a tenth of a second ahead, so tempo changes are heard at once.
@@ -123,7 +125,7 @@ setInterval(() => {
     bus.connect(squeeze).connect(ctx.destination);
     next = ctx.currentTime + 0.1;
   }
-  bus.gain.setTargetAtTime(muted() || document.hidden ? 0 : 0.42, ctx.currentTime, 0.12);
+  bus.gain.setTargetAtTime(muted() || document.hidden ? 0 : song.level, ctx.currentTime, 0.12);
   if (next < ctx.currentTime - 0.3) next = ctx.currentTime + 0.05;
   while (next < ctx.currentTime + 0.12) {
     const sixteenth = 60 / (song.bpm + boost) / 4;

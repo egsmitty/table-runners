@@ -92,6 +92,7 @@ td { padding: 6px 4px; border-bottom: 1px solid var(--line); } td:last-child { t
 .hand button:hover { transform: translateY(-4px); }
 .hand [aria-pressed="true"] { transform: translateY(-8px); box-shadow: 0 0 0 4px var(--gold), 0 14px 18px #0004; background: #fff6d8; }
 .hand.one { grid-template-columns: 150px; justify-content: center; }
+@media (max-width: 480px) { .hand .playing > b { font-size: min(1.12rem, 4vw); } }
 
 /* ---------- On the table: standings, and what is happening ---------- */
 #race-label { background: #1c2f30d9; padding: 7px 13px; border-radius: 20px; white-space: nowrap; }
@@ -249,7 +250,7 @@ body[data-phase="race"] #title div { top: 64px; } body[data-phase="race"] #title
 }
 @media (orientation: landscape) and (max-height: 500px) {
   #panel { max-height: none !important; padding: 9px 12px; gap: 7px; } #bar { padding: 5px 8px; } .round { width: 38px; min-height: 38px; } #title div { top: 30%; }
-  .steps { display: none; } .hand { gap: 6px; } .hand .playing { padding: 0 3px 7px; } .hand .playing em { margin: 0 -3px 4px; } .hand .playing > b { font-size: .98rem; } .hand .playing img, .hand .playing .glyph { width: 56px; height: 56px; }
+  .steps { display: none; } .hand { gap: 6px; } .hand .playing { padding: 0 3px 7px; } .hand .playing em { margin: 0 -3px 4px; } .hand .playing > b { font-size: min(.98rem, 4vw); } .hand .playing img, .hand .playing .glyph { width: 56px; height: 56px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }

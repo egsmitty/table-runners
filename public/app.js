@@ -2,6 +2,7 @@ import { createScene, faceOf } from '/scene.js';
 import { CAST, LENGTH, MULT, ranking } from '/shared.js';
 import { muted, play, toggleMute } from '/sound.js';
 import { setBoost, setSong } from '/music.js';
+import { createCabinet } from '/cabinet.js';
 import { announce, announcing, hush, lineFor as clipFor, prepare, toggleAnnouncer } from '/voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -340,6 +341,13 @@ function drawBoard() {
   });
 }
 
+// The trophy cabinet. It only redraws where it has something to show.
+const cabinet = createCabinet({
+  h, socket, faces, flash, play,
+  table: () => state && { phase: state.phase, host: isHost() },
+  redraw: () => (state?.phase === 'lobby' || state?.phase === 'final') && render(),
+});
+
 /* ---------- Getting in ---------- */
 
 function home(text, form = true) {
@@ -361,6 +369,7 @@ function home(text, form = true) {
     socket.emit(event, { name: name.value, token, ...data }, (res) => {
       if (res.error) return (error.textContent = res.error);
       code = res.code;
+      if (event === 'create') cabinet.started();
       history.pushState(null, '', `/r/${code}`);
     });
   };
@@ -369,7 +378,7 @@ function home(text, form = true) {
     form && !code ? h('p', { className: 'or' }, 'or join a table') : null,
     form && !code ? h('form', { onsubmit: (e) => (e.preventDefault(), enter('join', { code: typed.value })) }, h('div', { className: 'row' }, typed, h('button', {}, 'Join'))) : null,
     !form ? h('button', { className: 'main', onclick: () => (location.href = '/') }, 'Start a new table') : null,
-    error, story(),
+    error, form && cabinet.homeButton(), story(),
     h('button', { onclick: () => rules() }, 'How to play'));
 }
 const story = () => h('ol', { className: 'story' }, [['🤫', 'Sneak a card', 'into the deck. Only you know which.'], ['🎟️', 'Bet twice', 'on the racers, or on how it all goes wrong.'], ['👊', 'Watch and meddle', 'with your gadget, and one mighty thump.'], ['🪙', 'Most coins', 'after three races wins the evening.']].map(([icon, big, small]) => h('li', {}, h('i', {}, icon), h('span', {}, h('b', {}, big), ` ${small}`))));
@@ -377,6 +386,7 @@ const welcome = () => home('Four household objects race down the dinner table. Y
 
 function arrive() {
   $('offline').hidden = true;
+  cabinet.arrive();
   if (!code) return welcome();
   socket.emit('visit', { code, token }, ({ status, host }) => {
     if (status === 'open') home(`${host} saved you a seat.`);
@@ -391,6 +401,7 @@ let leaving = false;
 socket.on('removed', () => {
   if (state?.race) return location.replace('/'); // a race may be halfway through a card
   code = state = board = told = leader = null;
+  cabinet.left();
   hush();
   scene.reset();
   history.replaceState(null, '', '/');
@@ -572,12 +583,14 @@ function lobbyView() {
   };
   const few = state.players.length < 2;
   const empty = Array.from({ length: 6 - state.players.length }, (_, i) => h('li', { className: 'empty' }, i ? 'Empty seat' : 'Scan the code to sit here'));
-  show(h('h2', {}, 'Who is coming to dinner?'),
+  const trophies = cabinet.lobby();
+  const asks = trophies?.classList.contains('asks'); // a question must not be out of sight on a phone
+  show(h('h2', {}, 'Who is coming to dinner?'), asks && trophies,
     h('div', { className: 'row invite' }, h('div', { className: 'grow' }, h('p', { className: 'soft' }, 'Table code'), h('div', { className: 'code' }, state.code), h('button', { onclick: share }, 'Share the link')),
       h('img', { className: 'qr', src: `/qr/${state.code}`, alt: 'QR code to join this table' })),
     h('ul', { className: 'seats' }, state.players.map((p, seat) => h('li', { className: p.online ? '' : 'away' }, h('span', { className: 'grow' }, h('b', {}, nameOf(seat)), h('small', {}, [seat === state.host && 'host', p.bot && 'bot', !p.online && 'away'].filter(Boolean).join(', '))),
       isHost() && seat !== state.me ? h('button', { 'aria-label': `Remove ${p.name}`, onclick: () => send('lobby', { change: 'remove', seat }) }, '✕') : null)), empty),
-    story(),
+    !asks && trophies, story(),
     isHost()
       ? foot(state.players.length < 6 ? h('button', { onclick: () => send('lobby', { change: 'bot' }) }, 'Add a bot') : null, h('button', { className: 'main', disabled: few, onclick: () => send('lobby', { change: 'start' }) }, few ? 'Add 1 more player to start' : 'Start the first race'))
       : foot(h('p', { className: 'waiting' }, `Waiting for ${state.players[state.host]?.name} to start.`)));
@@ -740,7 +753,7 @@ function finalView() {
     h('table', {}, h('thead', {}, h('tr', {}, ['', 'Race 1', 'Race 2', 'Race 3', 'Coins'].map((t) => h('th', {}, t)))),
       h('tbody', {}, order.map((p) => h('tr', { className: p.i === state.me ? 'me' : '' }, h('td', {}, `${1 + order.filter((q) => q.coins > p.coins).length}. ${nameOf(p.i)}`), p.history.map((n) => h('td', { className: tone(n) }, signed(n))), h('td', {}, h('span', { className: 'coins' }, p.coins)))))),
     best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${nameOf(best.seat)}, ${slipName(best)} in race ${best.raceNo}, ${signed(best.paid)}.`) : null,
-    h('p', { className: 'soft' }, 'Everybody started with 10 coins.'), reacts(),
+    cabinet.final(), h('p', { className: 'soft' }, 'Everybody started with 10 coins.'), reacts(),
     foot(isHost() ? h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again') : h('p', { className: 'waiting' }, `${state.players[state.host]?.name} can start another game.`)));
 }
 

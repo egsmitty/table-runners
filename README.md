@@ -50,6 +50,24 @@ moment when the race stops for meddling. The second time through the deck is a s
 
 Games live in memory, so a server restart ends them. Run a single instance.
 
+## The trophy cabinet
+
+A family can keep a trophy cabinet: wins, biggest bets, worst luck, everybody's favourite racer, and trophies to take from
+each other. The host makes one in the lobby. Everybody who starts a game at that table gets it too, and the next table that
+one of them starts uses it again. A game counts when all three races are over. Bots never get in, and playing without a cabinet works as always.
+
+- A cabinet has no list and no password, only a 20-letter code in its link that cannot be guessed. Whoever has the link can see it and play for it.
+- People are recognised by name; capitals and spaces do not matter. The host can rename or merge entries under "Fix a name".
+- *Worst luck* is the longest run of bets that did not bring in a single coin. It carries on from one evening to the next.
+- `cabinet.js` counts, `store.js` saves, `cabinet-desk.js` connects them to the tables, and `public/cabinet.js` shows it.
+
+One variable says where cabinets are kept. Without it there are none, and the buttons stay hidden.
+
+    CABINET_DB=postgresql://...        # a free Neon database (https://neon.com); the table is made by itself
+    CABINET_DB=file:trophies.json      # for development only: hosts like Render forget files
+
+If the database does not answer, the game goes on; the server tries again for about a minute and a half and says so if it did not work out.
+
 ## Deploy
 
 Any host that runs a long-lived Node process works, such as Render: build `npm install`, start `npm start`.

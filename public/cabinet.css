@@ -1,0 +1,27 @@
+/* The trophy cabinet: dark wood, cream plaques. */
+.cabinet-door:empty { display: none; } .cabinet-door button { width: 100%; background: linear-gradient(#fff3c9, #ffe09a); border-color: #8d6413; font-weight: bold; overflow-wrap: anywhere; }
+.cabinet-card { display: grid; gap: 8px; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; } .cabinet-card.on { border-color: var(--gold); background: #fffaf0; }
+.cabinet-card p { margin: 0; } .cabinet-card b { overflow-wrap: anywhere; } .cabinet-card small { display: block; color: var(--soft); } .cabinet-card .error { min-height: 0; }
+.cabinet-card .row button { flex: none; } .quiet { border: 0; background: none; color: var(--soft); text-decoration: underline; justify-self: start; padding: 4px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips button { max-width: 100%; overflow-wrap: anywhere; }
+.news { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; } .news li { display: flex; gap: 10px; align-items: center; } .news i, .shelf i, .person i { font-style: normal; } .news i { font-size: 1.6rem; } .news span { min-width: 0; overflow-wrap: anywhere; }
+#title .cabinet-news b { font-size: min(10cqw, 5rem); }
+
+#cabinet { width: min(1180px, 94vw); border-color: #3b2114; background: repeating-linear-gradient(92deg, #0000 0 38px, #0000001c 38px 40px), linear-gradient(#7a4a2b, #5a321b); color: #fff; }
+#cabinet header { background: #6b3e23; margin: 0 -20px; padding: 12px 20px 8px; gap: 10px; border-bottom: 3px solid #3b2114; } #cabinet h2 { min-width: 0; overflow-wrap: anywhere; } #cabinet header .round { flex: none; }
+#cabinet .soft, #cabinet summary { color: #f7e3c4; } #cabinet h3 { color: #ffd873; } #cabinet .error { color: #2b2024; background: #ffd0c4; padding: 8px 12px; border-radius: 9px; } #cabinet .error:empty { display: none; }
+#cabinet button:not(.round), #cabinet input, #cabinet select { color: var(--ink); } #cabinet button.main { color: #fff; } #cabinet summary { cursor: pointer; padding: 11px 0; font-weight: bold; }
+#cabinet ul { margin: 8px 0 0; padding: 0; } #cabinet li { margin: 0; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 12px 10px; }
+.shelf li { display: flex; gap: 11px; align-items: center; background: linear-gradient(#fffaf0, #f1e0bd); color: var(--ink); border-radius: 9px 9px 3px 3px; border-bottom: 7px solid #3b2114; padding: 9px 12px; min-width: 0; }
+.shelf i { font-size: 2.3rem; line-height: 1; filter: drop-shadow(0 3px 2px #0005); } .shelf span { min-width: 0; overflow-wrap: anywhere; } .shelf b, .shelf small, .person small { display: block; } .shelf b { font: bold 1.2rem/1.2 Georgia, serif; } #cabinet li small { color: var(--soft); font-size: .88rem; line-height: 1.25; }
+.family { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 10px; }
+.person { background: var(--cream); color: var(--ink); border-radius: 13px; border-top: 7px solid var(--c); padding: 10px 13px 12px; min-width: 0; } .person p { margin: 7px 0 0; line-height: 1.3; }
+.person .head { display: flex; gap: 11px; align-items: center; } .person .head > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .person .head b { font: bold 1.3rem/1.1 Georgia, serif; } .person .coins { font-weight: bold; font-size: 1.15rem; white-space: nowrap; }
+.person img, .person i { width: 56px; height: 56px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--c) 28%, white); } .person i { display: grid; place-items: center; font-size: 1.6rem; }
+#cabinet table { background: var(--cream); color: var(--ink); border-radius: 11px; overflow: hidden; } #cabinet td { padding: 9px 12px; vertical-align: top; overflow-wrap: anywhere; } #cabinet td:first-child { white-space: nowrap; width: 1%; } #cabinet td:last-child { width: 1%; white-space: nowrap; } #cabinet td small { display: block; color: var(--soft); }
+#cabinet form, .share { display: grid; gap: 8px; margin: 12px 0; justify-items: start; } #cabinet form .row { width: 100%; flex-wrap: wrap; } #cabinet form .row > input { flex: 1 1 150px; } #cabinet select { font: inherit; min-height: 48px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; padding: 0 8px; max-width: 100%; flex: 1 1 120px; min-width: 0; }
+.share p { margin: 0; } .link { overflow-wrap: anywhere; background: #0004; padding: 8px; border-radius: 8px; user-select: all; }
+@media (min-width: 1600px) { #cabinet { width: min(1600px, 90vw); font-size: 1.3rem; } #cabinet li small { font-size: 1.05rem; } .family { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); } }
+@media (max-width: 899px) { #title .cabinet-news { top: auto; bottom: 8px; } } /* clear of the round buttons */
+@media (max-width: 480px) { #cabinet td { padding: 8px 7px; } #cabinet { padding: 0 12px 16px; } #cabinet header { margin: 0 -12px; padding: 10px 12px 7px; } .cabinet-card form .row { flex-wrap: wrap; } .cabinet-card form .row > input { flex: 1 1 100%; } }

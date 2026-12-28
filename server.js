@@ -7,6 +7,8 @@ import { Server } from 'socket.io';
 import * as rules from './game.js';
 import { BOT_NAMES, choosePlant, chooseSlip, chooseStunt, hunch } from './bot.js';
 import { introTime, showTime } from './public/shared.js';
+import { createDesk } from './cabinet-desk.js';
+import { openStore } from './store.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -52,6 +54,7 @@ const channel = (room, id) => `${room.code}:${id}`;
 const isOnline = (room, id) => (io.sockets.adapter.rooms.get(channel(room, id))?.size ?? 0) > 0;
 const seatOf = (room, id) => room.game.players.findIndex((p) => p.id === id);
 const people = (room) => room.game.players.filter((p) => !p.bot);
+const desk = createDesk({ store: openStore(), seatOf, people, send: (room, id, event, data) => io.to(channel(room, id)).emit(event, data) }); // the trophy cabinet
 
 function awayFor(room, p) {
   if (p.bot || isOnline(room, p.id)) {
@@ -89,6 +92,7 @@ function update(room) {
   }
   schedule(room); // sets the clock that everyone is about to be shown
   sync(room);
+  desk.watch(room);
 }
 
 function schedule(room) {
@@ -172,6 +176,7 @@ io.on('connection', (socket) => {
     me = id;
     socket.join(channel(r, id));
     r.away.delete(id);
+    desk.forget(r, id); // a new page has not been told anything yet
     update(r);
   };
 
@@ -247,6 +252,7 @@ io.on('connection', (socket) => {
     reply({ ok: true });
     update(left);
   });
+  desk.serve({ on, inRoom, where: () => ({ room, me }), update });
   const attempt = (event, fn) => inRoom(event, (data, reply, seat) => {
     const error = fn(data, seat);
     reply(error ? { error } : { ok: true });

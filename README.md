@@ -43,3 +43,9 @@ Games live in memory, so a server restart ends them. Run a single instance.
 ## Deploy
 
 Any host that runs a long-lived Node process works, such as Render: build `npm install`, start `npm start`.
+
+## Bets
+
+- Every slip can be taken safe or risky. Racers never cost you coins; 4th simply pays nothing.
+- Side bets are yes or no questions. Only a risky one that turns out wrong costs coins.
+- Payouts live at the top of `game.js`. `node scripts/balance.mjs` shows how often each side bet comes true and what each slip pays on average; keep those averages close together.

@@ -9,6 +9,7 @@ export const BOT_NAMES = ['Auntie Crumb', 'Uncle Gravy', 'Lady Doily', 'Sir Spoo
 function guessDeck(view) {
   const cards = [{ k: 'cat' }, { k: 'bell' }, { k: 'gravy' }, { k: 'jelly' }, { k: 'rocket' }, { k: 'tilt', d: randomInt(2) ? 1 : -1 }];
   view.form.forEach((f, r) => {
+    cards.push({ k: 'up', r });
     for (let i = 0; i < f.veers; i++) cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
     for (let i = 0; i < f.mishaps; i++) cards.push({ k: randomInt(2) ? 'trip' : 'turn', r });
     for (let left = f.steps - f.veers; left > 0; ) {
@@ -22,14 +23,15 @@ function guessDeck(view) {
 }
 
 export function chooseSlip(view, runs = 40) {
-  const open = view.market.filter((s) => view.open.includes(s.id));
+  const open = view.market.filter((s) => view.open.includes(s.id)).flatMap((s) => [false, true].map((risky) => ({ ...s, risky })));
   const totals = open.map(() => randomInt(runs)); // a little personality
   for (let n = 0; n < runs; n++) {
     const race = newRace(guessDeck(view));
     while (!race.over) flip(race);
     open.forEach((s, i) => (totals[i] += worth(s, race)));
   }
-  return open[totals.indexOf(Math.max(...totals))].id;
+  const { id, risky } = open[totals.indexOf(Math.max(...totals))];
+  return { id, risky };
 }
 
 export function choosePlant(view) {

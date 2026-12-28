@@ -11,7 +11,7 @@ for (let t = 0; t < N; t++) {
   for (let i = 0; i < 5; i++) g.addPlayer(game, `${i}`, `${i}`, true);
   g.start(game);
   while (game.phase !== 'final') {
-    if (game.phase === 'bet') g.bet(game, g.turnOf(game), chooseSlip(g.viewFor(game, g.turnOf(game)), 15));
+    if (game.phase === 'bet') { const { id, risky } = chooseSlip(g.viewFor(game, g.turnOf(game)), 15); g.bet(game, g.turnOf(game), id, risky); }
     else if (game.phase === 'plant') game.players.forEach((_, i) => g.plant(game, i, choosePlant(g.viewFor(game, i))));
     else if (game.phase === 'race') {
       const i = stat.flips % 5;
@@ -25,9 +25,10 @@ for (let t = 0; t < N; t++) {
     else {
       const { race } = game; stat.races++;
       stat.falls += race.falls; stat.placed += race.placed;
-      race.racers.forEach((x, i) => stat.places[i][x.out ? 3 : Math.min(game.result.indexOf(i), 3)]++);
+      race.racers.forEach((x, i) => stat.places[i][game.result.indexOf(i)]++);
       for (const [k, s] of Object.entries(g.SIDE)) side[k] = (side[k] ?? 0) + (s.test(race) ? 1 : 0);
-      for (const s of game.market) if (s.owner !== null) { const k = s.side ?? `tier${s.tier}`; (pay[k] ??= []).push(s.paid / MULT[game.raceNo - 1]); }
+      for (const [k, v] of Object.entries({ falls3: race.falls >= 3, served: race.served, crash: race.crashes > 0 })) side[k] = (side[k] ?? 0) + (v ? 1 : 0);
+      for (const s of game.market) if (s.owner !== null) { const k = `${s.side ? s.id : `tier${s.tier}`} ${s.risky ? 'risky' : 'safe'}`; (pay[k] ??= []).push(s.paid / MULT[game.raceNo - 1]); }
       game.players.forEach((_, i) => g.ready(game, i));
     }
   }

@@ -10,19 +10,27 @@ const SLOTS = Array.from({ length: RUNNERS }, (_, i) => i);
 // The race stops for meddling after this many cards, and only so many may meddle each time.
 const MEDDLE_AT = [7, 18];
 const MEDDLERS = 2;
-const DRAWN = 20; // racer cards in each deck
+const DRAWN = 18; // racer cards in each deck, besides one second wind for everybody
+const COINS = 10; // to start with
 const WILDS = [4, 5, 6]; // wild cards in each deck: every race is madder than the last
 const LAPS = 2; // times through the deck before dinner is served
 const HAND = 3; // the decks and six hands must fit in the pantry
 export const GADGETS = ['cork', 'pepper', 'switch', 'honey'];
 
-// A racer slip pays by finishing place: 1st, 2nd, 3rd, anything else.
-const SLIP_PAY = [[9, 4, 1, -4], [7, 3, 1, -3], [5, 2, 1, -2]];
+// Every slip can be taken safe or risky. For a racer: what 1st, 2nd, 3rd and 4th pay. Nobody loses coins on a racer.
+const SLIP_PAY = [
+  { safe: [6, 4, 2, 0], bold: [10, 2, 0, 0] },
+  { safe: [5, 3, 1, 0], bold: [8, 1, 0, 0] },
+  { safe: [4, 2, 1, 0], bold: [6, 0, 0, 0] },
+];
+// Side bets: what being right and being wrong pays, for yes and for no. Only a risky one can cost you coins.
+// Priced with scripts/balance.mjs, so that each is worth about the same as a racer.
+const kicked = (r) => r.racers.filter((x) => x.out).length;
 export const SIDE = {
-  smash: { win: 2, lose: -2, test: (r) => r.racers.filter((x) => x.out).length >= 2 },
-  tidy: { win: 6, lose: -1, test: (r) => r.racers.filter((x) => x.out).length === 0 },
-  slip: { win: 3, lose: -1, test: (r) => r.slipped },
-  dinner: { win: 6, lose: -1, test: (r) => r.served },
+  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [6, 0], bold: [10, -3] }, no: { safe: [4, 0], bold: [6, -3] } },
+  clean: { test: (r) => r.clean, yes: { safe: [7, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -4] } },
+  slip: { test: (r) => r.slipped, yes: { safe: [6, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
+  dinner: { test: (r) => r.rushed, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [6, 0], bold: [10, -2] } },
 };
 
 export function shuffle(list, rnd = randomInt) {
@@ -53,21 +61,22 @@ export function newRace(deck, rnd = randomInt) {
   return {
     racers: SLOTS.map((i) => ({ lane: i + 1, y: 0, dir: 1, down: false, stuck: 0, out: 0, place: 0 })),
     all: deck, deck: shuffle(deck, rnd), lap: 1, cardLap: 1, skipped: 0, gravy: [], jelly: [], placed: 0, falls: 0,
-    slipped: false, served: false, over: false, seq: 0, flips: 0, card: null, events: [],
+    slipped: false, rushed: false, clean: false, served: false, over: false, seq: 0, flips: 0, card: null, events: [],
   };
 }
 
 const running = (x) => !x.out && !x.place;
 
 // `by` is whoever pushed them there, so the page can say whose fault it was.
-function settle(race, i, by) {
+function settle(race, i, by, how) {
   const x = race.racers[i];
   if (x.y >= LENGTH) {
     x.place = ++race.placed;
+    if (!race.falls) race.clean = true;
     race.events.push({ e: 'finish', i, place: x.place });
   } else if (x.lane < 0 || x.lane >= LANES || x.y < 0) {
     x.out = ++race.falls;
-    race.events.push({ e: 'fall', i, by, edge: x.y < 0 ? 'back' : 'side' });
+    race.events.push({ e: 'fall', i, by, edge: how ?? (x.y < 0 ? 'back' : 'side') });
   }
 }
 
@@ -107,8 +116,16 @@ function moveClear(race, i, dy) {
   }
 }
 
+// Toppling while already on the floor sends you rolling off the nearest side.
 function topple(race, i) {
-  race.racers[i].down = true;
+  const x = race.racers[i];
+  if (x.down) {
+    x.lane = x.lane < LANES / 2 ? -1 : LANES;
+    x.stuck = 0;
+    race.events.push({ e: 'roll', i, lane: x.lane, y: x.y });
+    return settle(race, i, undefined, 'roll');
+  }
+  x.down = true;
   race.events.push({ e: 'topple', i });
 }
 
@@ -126,7 +143,7 @@ function checkSpills(race) {
       const on = (list) => list.findIndex((g) => g.lane === x.lane && g.y === x.y);
       const gravy = on(race.gravy);
       const jelly = on(race.jelly);
-      if (gravy >= 0 && !x.down) {
+      if (gravy >= 0) {
         race.gravy.splice(gravy, 1);
         race.slipped = again = true;
         race.events.push({ e: 'slip', i, lane: x.lane, y: x.y });
@@ -212,7 +229,14 @@ function gadget(race, kind, i) {
 function finishStep(race) {
   checkSpills(race);
   const left = race.racers.filter(running).length;
-  let why = race.placed >= 3 ? 'three' : !left ? 'nobody' : null;
+  let why = null;
+  if (left === 1 && race.placed < 3) {
+    // The last one standing takes whatever place is left: the fallen fill up from 4th, the finishers from 1st.
+    const i = race.racers.findIndex(running);
+    race.racers[i].place = ++race.placed;
+    race.events.push({ e: 'finish', i, place: race.placed, last: true });
+    why = 'last';
+  } else if (left <= 1) why = left ? 'three' : 'nobody';
   if (why) race.over = true;
   else if (race.deck?.length === 0) {
     if (race.lap < LAPS) {
@@ -231,7 +255,7 @@ function finishStep(race) {
 export function flip(race, rnd = randomInt) {
   if (race.over) return;
   const rush = !race.deck;
-  if (rush) race.deck = shuffle(race.all, rnd);
+  if (rush) Object.assign(race, { deck: shuffle(race.all, rnd), rushed: true });
   // Cards for racers who are gone are thrown away unseen.
   let card = race.deck.pop();
   const wasted = (c) => c.r !== undefined && !running(race.racers[c.r]);
@@ -259,22 +283,30 @@ export function flip(race, rnd = randomInt) {
       moveClear(race, i, o.dir);
     }
   } else if (card.k === 'tilt') tilt(race, card.d);
-  else if (card.k === 'gravy' || card.k === 'jelly') spill(race, card.k, 3, rnd);
+  else if (card.k === 'gravy' || card.k === 'jelly') spill(race, card.k, card.k === 'gravy' ? 4 : 3, rnd);
   else if (card.k === 'rocket') leap(race, byDistance(race).at(-1), 3, 'cork');
   else if (card.k === 'lazy') {
     for (const o of race.racers) if (running(o)) Object.assign(o, { lane: LANES - 1 - o.lane, stuck: 0 });
     race.events.push({ e: 'lazy', to: race.racers.map((o) => (running(o) ? { lane: o.lane, y: o.y } : null)) });
   } else if (card.k === 'yank') {
     const near = byDistance(race).slice(0, -1);
-    const hits = near.filter((i) => !race.racers[i].down && !race.racers[i].stuck);
+    const loose = near.filter((i) => !race.racers[i].stuck);
+    const hits = loose.filter((i) => !race.racers[i].down);
+    const floored = loose.filter((i) => race.racers[i].down);
     hits.forEach((i) => (race.racers[i].down = true));
     race.events.push({ e: 'yank', hits });
+    floored.forEach((i) => topple(race, i));
     spare(race, near.filter((i) => race.racers[i].stuck).map((i) => ({ i, why: 'honey' })));
   } else if (!running(x)) race.events.push({ e: 'dud', i: card.r, why: 'gone' });
-  else if (x.stuck) {
+  else if (card.k === 'up') {
+    if (x.down || x.stuck || x.dir < 0) race.events.push({ e: 'recover', i: card.r });
+    Object.assign(x, { down: false, stuck: 0, dir: 1 });
+    step(race, card.r, 0, 1);
+    moveClear(race, card.r, 1);
+  } else if (x.stuck) {
     x.stuck--;
     race.events.push({ e: 'stuck', i: card.r, left: x.stuck });
-  } else if (card.k === 'trip') x.down ? race.events.push({ e: 'dud', i: card.r, why: 'down' }) : topple(race, card.r);
+  } else if (card.k === 'trip') topple(race, card.r);
   else if (x.down) {
     x.down = false;
     race.events.push({ e: 'rise', i: card.r });
@@ -292,9 +324,8 @@ export function flip(race, rnd = randomInt) {
 }
 
 export function worth(slip, race, order = ranking(race)) {
-  if (slip.side) return SIDE[slip.side].test(race) ? SIDE[slip.side].win : SIDE[slip.side].lose;
-  const x = race.racers[slip.r];
-  return x.out ? slip.pay[3] : slip.pay[Math.min(order.indexOf(slip.r), 3)];
+  const pay = slip.risky ? slip.bold : slip.safe;
+  return pay[slip.side ? (Boolean(SIDE[slip.side].test(race)) === slip.yes ? 0 : 1) : order.indexOf(slip.r)];
 }
 
 /* ---------- The evening ---------- */
@@ -305,7 +336,7 @@ export const createGame = () => ({ phase: 'lobby', players: [], raceNo: 0, first
 
 export function addPlayer(game, id, name, bot = false) {
   if (game.players.length >= MAX_PLAYERS) return false;
-  game.players.push({ id, name, bot, coins: 5, thump: true, gadget: null, slips: [], hand: [], planted: null, ready: false, gain: 0, raw: 0, history: [] });
+  game.players.push({ id, name, bot, coins: COINS, thump: true, gadget: null, slips: [], hand: [], planted: null, ready: false, gain: 0, raw: 0, history: [] });
   return true;
 }
 
@@ -316,7 +347,7 @@ export function toLobby(game) {
 }
 
 export function start(game) {
-  for (const p of game.players) Object.assign(p, { coins: 5, thump: true, history: [] });
+  for (const p of game.players) Object.assign(p, { coins: COINS, thump: true, history: [] });
   game.raceNo = 0;
   game.best = null;
   game.first = randomInt(game.players.length);
@@ -326,14 +357,14 @@ export function start(game) {
 function nextRace(game) {
   game.raceNo++;
   const { cards, wilds } = pantry();
-  game.deck = [...cards.splice(0, DRAWN), ...wilds.splice(0, WILDS[game.raceNo - 1])];
+  game.deck = [...SLOTS.map((r) => ({ k: 'up', r })), ...cards.splice(0, DRAWN), ...wilds.splice(0, WILDS[game.raceNo - 1])];
   const rest = shuffle([...cards, ...wilds]);
   game.pending = [];
   game.meddling = null;
   for (const p of game.players) Object.assign(p, { slips: [], hand: rest.splice(0, HAND), gadget: GADGETS[randomInt(GADGETS.length)], planted: null, ready: false, gain: 0 });
   game.market = [
-    ...SLOTS.flatMap((r) => SLIP_PAY.map((pay, tier) => ({ id: `r${r}-${tier}`, r, tier, pay, owner: null }))),
-    ...Object.entries(SIDE).map(([side, s]) => ({ id: side, side, win: s.win, lose: s.lose, owner: null })),
+    ...SLOTS.flatMap((r) => SLIP_PAY.map((pay, tier) => ({ id: `r${r}-${tier}`, r, tier, ...pay, risky: false, owner: null }))),
+    ...Object.entries(SIDE).flatMap(([side, s]) => ['yes', 'no'].map((a) => ({ id: `${side}-${a}`, side, yes: a === 'yes', ...s[a], risky: false, owner: null }))),
   ];
   game.race = newRace(game.deck);
   const n = game.players.length;
@@ -345,14 +376,15 @@ function nextRace(game) {
 
 export const turnOf = (game) => (game.phase === 'bet' ? game.order[game.pick] : -1);
 
-// Only the best slip left on each racer can be taken.
-export const available = (market) => market.filter((s) => !s.owner && s.owner !== 0 && (s.side || !market.some((o) => o.r === s.r && o.tier < s.tier && o.owner === null)));
+// Only the best slip left on each racer can be taken, and nobody can say both yes and no.
+export const available = (market, seat) => market.filter((s) => s.owner === null && (s.side ? !market.some((o) => o.side === s.side && o.owner === seat) : !market.some((o) => o.r === s.r && o.tier < s.tier && o.owner === null)));
 
-export function bet(game, seat, id) {
+export function bet(game, seat, id, risky = false) {
   if (turnOf(game) !== seat) return 'It is not your turn.';
-  const slip = available(game.market).find((s) => s.id === id);
+  const slip = available(game.market, seat).find((s) => s.id === id);
   if (!slip) return 'That slip is gone.';
   slip.owner = seat;
+  slip.risky = risky === true;
   game.players[seat].slips.push(slip.id);
   game.pick++;
   if (game.pick === game.order.length) game.phase = 'race';
@@ -450,7 +482,7 @@ function afterStep(game) {
     p.history.push(p.gain);
   }
   // The bet of the evening, for bragging rights.
-  for (const s of game.market) if (s.owner !== null && s.paid > (game.best?.paid ?? 0)) game.best = { seat: s.owner, who: game.cast[s.r], side: s.side, paid: s.paid, raceNo: game.raceNo };
+  for (const s of game.market) if (s.owner !== null && s.paid > (game.best?.paid ?? 0)) game.best = { seat: s.owner, who: game.cast[s.r], side: s.side, yes: s.yes, risky: s.risky, paid: s.paid, raceNo: game.raceNo };
   game.phase = 'payout';
 }
 
@@ -482,7 +514,7 @@ export function viewFor(game, seat, ctx = {}) {
     })),
     ...(playing && {
       meddling: game.meddling && { slots: game.meddling.slots, passed: game.meddling.passed.includes(seat) },
-      turn: turnOf(game), market: game.market.map((s) => (game.phase === 'race' && s.owner !== null ? { ...s, now: worth(s, race, order) * MULT[game.raceNo - 1] } : s)), open: available(game.market).map((s) => s.id), round: game.pick < game.players.length ? 1 : 2,
+      turn: turnOf(game), market: game.market.map((s) => (game.phase === 'race' && s.owner !== null ? { ...s, now: worth(s, race, order) * MULT[game.raceNo - 1] } : s)), open: available(game.market, seat).map((s) => s.id), round: game.pick < game.players.length ? 1 : 2,
       order: game.order, pick: game.pick, best: game.best, wilds: WILDS[game.raceNo - 1], form: formGuide(game.deck), hand: me.hand, planted: me.planted, gadget: me.gadget, queued: game.pending.map((s) => ({ kind: s.kind, seat: s.seat, target: s.target, d: s.d })), result: game.phase === 'payout' || game.phase === 'final' ? game.result : null,
       race: { racers: race.racers, gravy: race.gravy, jelly: race.jelly, seq: race.seq, card: race.card, events: race.events, lap: race.cardLap, left: race.deck?.length ?? 0, total: race.all.length, skipped: race.skipped, over: race.over, served: race.served, meddleIn: Math.min(...MEDDLE_AT.filter((n) => n > race.flips)) - race.flips || 0 },
     }),

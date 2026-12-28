@@ -136,8 +136,10 @@ function schedule(room) {
   const seat = game.players.indexOf(p);
   later((game.phase === 'bet' ? 1500 + randomInt(1200) : 500) * PACE, () => {
     const view = rules.viewFor(game, seat);
-    if (game.phase === 'bet') rules.bet(game, seat, chooseSlip(view));
-    else if (game.phase === 'plant') rules.plant(game, seat, choosePlant(view));
+    if (game.phase === 'bet') {
+      const { id, risky } = chooseSlip(view);
+      rules.bet(game, seat, id, risky);
+    } else if (game.phase === 'plant') rules.plant(game, seat, choosePlant(view));
     else rules.ready(game, seat);
   });
 }
@@ -241,7 +243,7 @@ io.on('connection', (socket) => {
     reply(error ? { error } : { ok: true });
     if (!error) update(room);
   });
-  attempt('bet', ({ id }, seat) => rules.bet(room.game, seat, id));
+  attempt('bet', ({ id, risky }, seat) => rules.bet(room.game, seat, id, risky));
   attempt('plant', ({ index }, seat) => rules.plant(room.game, seat, index));
   attempt('thump', ({ d }, seat) => rules.thump(room.game, seat, d));
   attempt('fire', ({ target }, seat) => rules.fire(room.game, seat, target));

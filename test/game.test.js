@@ -40,6 +40,51 @@ test('gravy topples and is used up, and the race ends at three finishers', () =>
   assert.deepEqual(g.ranking(sprint).slice(0, 3), [0, 1, 2]);
 });
 
+test('toppling twice without getting up means rolling off the table', () => {
+  const race = run(stacked({ k: 'trip', r: 2 }, { k: 'trip', r: 2 }, { k: 'cat' }), 2);
+  assert.ok(race.racers[2].out);
+  assert.deepEqual(race.events.map((ev) => ev.e), ['roll', 'fall']);
+  const up = run(stacked({ k: 'trip', r: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'trip', r: 2 }, { k: 'cat' }), 3);
+  assert.ok(up.racers[2].down && !up.racers[2].out, 'getting up in between saves them');
+});
+
+test('a second wind gets you up, turned round and moving', () => {
+  const race = run(stacked({ k: 'go', r: 1, n: 3 }, { k: 'turn', r: 1 }, { k: 'trip', r: 1 }, { k: 'up', r: 1 }, { k: 'cat' }), 4);
+  assert.deepEqual((({ y, dir, down }) => [y, dir, down])(race.racers[1]), [4, 1, false]);
+  const game = newGame(3);
+  assert.deepEqual(game.deck.filter((c) => c.k === 'up').map((c) => c.r).sort(), [0, 1, 2, 3], 'one each in every deck');
+});
+
+test('the fallen fill up from 4th, and the last one standing takes what is left', () => {
+  const twice = (r) => [{ k: 'trip', r }, { k: 'trip', r }];
+  const race = run(stacked({ k: 'go', r: 0, n: g.LENGTH }, ...twice(1), ...twice(2), { k: 'cat' }), 5);
+  assert.ok(race.over);
+  assert.deepEqual(g.ranking(race), [0, 3, 2, 1]);
+  assert.equal(race.racers[3].place, 2);
+});
+
+test('only a risky side bet can cost coins', () => {
+  const race = run(stacked(...[0, 1, 2].map((r) => ({ k: 'go', r, n: g.LENGTH })), { k: 'cat' }), 3);
+  const { market, players } = newGame(2);
+  assert.ok(players.every((p) => p.coins === 10));
+  for (const s of market) for (const risky of [false, true]) {
+    const n = g.worth({ ...s, risky }, race);
+    assert.ok(n >= 0 || (s.side && risky), s.id);
+  }
+  const yes = market.find((s) => s.id === 'smash-yes'), no = market.find((s) => s.id === 'smash-no');
+  assert.deepEqual([g.worth(yes, race), g.worth({ ...yes, risky: true }, race) < 0, g.worth(no, race) > 0], [0, true, true]);
+});
+
+test('nobody can answer both yes and no', () => {
+  const game = newGame(2);
+  g.plant(game, 0, 0), g.plant(game, 1, 0);
+  const a = g.turnOf(game);
+  g.bet(game, a, 'slip-yes', true);
+  assert.ok(game.market.find((s) => s.id === 'slip-yes').risky);
+  assert.ok(g.available(game.market, 1 - a).some((s) => s.id === 'slip-no'));
+  assert.ok(!g.available(game.market, a).some((s) => s.id === 'slip-no'));
+});
+
 test('thumping while the deck waits to be shuffled is safe', () => {
   const game = newGame(2);
   game.phase = 'race';
@@ -88,7 +133,7 @@ test('gadgets: cork, pepper, honey and the switch', () => {
 test('the race stops twice for meddling, two at a time', () => {
   const game = newGame(4);
   for (let i = 0; i < 4; i++) g.plant(game, i, 0);
-  while (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market)[0].id);
+  while (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market, g.turnOf(game))[0].id);
   game.race = stacked(...Array.from({ length: 40 }, () => ({ k: 'turn', r: 0 })));
   const stops = [];
   for (let i = 1; i <= 25; i++) {
@@ -124,7 +169,7 @@ test('four of the twelve run, the same four all evening', () => {
   while (game.phase !== 'final') {
     assert.deepEqual(game.cast, cast);
     if (game.phase === 'plant') game.players.forEach((_, i) => g.plant(game, i, 0));
-    else if (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market)[0].id);
+    else if (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market, g.turnOf(game))[0].id);
     else if (game.phase === 'race') g.advance(game);
     else game.players.forEach((_, i) => g.ready(game, i));
   }
@@ -144,7 +189,7 @@ test('jelly bounces, honey survives a tilt, and the second lap is a sugar rush',
 
 test('the page can replay every event and end up exactly where the rules did', () => {
   for (let t = 0; t < 300; t++) {
-    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn'][i % 2], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'jelly', 'rocket', 'lazy', 'yank', 'tilt'][i % 8], d: 1 }][i % 5 % 4]));
+    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn', 'up'][i % 3], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'jelly', 'rocket', 'lazy', 'yank', 'tilt'][i % 8], d: 1 }][i % 5 % 4]));
     while (!race.over) {
       const copy = structuredClone(race.racers);
       g.flip(race);
@@ -191,7 +236,7 @@ test('200 whole games with 2 to 6 players end properly', () => {
     while (game.phase !== 'final') {
       assert.ok(++steps < 2000);
       const seats = game.players.map((_, i) => i);
-      if (game.phase === 'bet') assert.equal(g.bet(game, g.turnOf(game), chooseSlip(g.viewFor(game, g.turnOf(game)), 2)), null);
+      if (game.phase === 'bet') { const { id, risky } = chooseSlip(g.viewFor(game, g.turnOf(game)), 2); assert.equal(g.bet(game, g.turnOf(game), id, risky), null); }
       else if (game.phase === 'plant') seats.forEach((i) => assert.equal(g.plant(game, i, choosePlant(g.viewFor(game, i))), null));
       else if (game.phase === 'race') {
         if (steps % 7 === 0) g.thump(game, t % game.players.length, 1);

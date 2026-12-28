@@ -226,8 +226,10 @@ export async function createScene(canvas, hooks, cast) {
       if (r.ghost) {
         const s = i % 2 ? 1 : -1;
         const spot = V(s * 3.5, 1.5 + Math.sin(now / 700 + i) * 0.18, clamp((lead?.root.position.z ?? PODIUM_Z) + (i > 1 ? 1.9 : 0.4), PODIUM_Z, 0));
-        r.root.position.lerp(spot, 1 - Math.exp(-dt * 1.3));
-        r.root.rotation.y = Math.atan2(-r.root.position.x, (lead?.root.position.z ?? PODIUM_Z) - r.root.position.z);
+        const cake = mode === 'podium' && r.cake;
+        if (cake) spot.copy(podiumSpot(cake)).setY(podiumSpot(cake).y + 0.25 + Math.sin(now / 700 + i) * 0.08);
+        r.root.position.lerp(spot, 1 - Math.exp(-dt * (cake ? 2.5 : 1.3)));
+        r.root.rotation.y = cake ? Math.PI : Math.atan2(-r.root.position.x, (lead?.root.position.z ?? PODIUM_Z) - r.root.position.z);
         if (Math.random() < dt * 3) fx.spark(r.root.position.clone().setY(r.root.position.y + 0.3), { color: '#bfe8ff', count: 1, force: 0.6, gravity: 0.6, life: 1 });
       }
       // Watch whatever is interesting: the camera at the start line, the leader during a race.
@@ -356,7 +358,7 @@ export async function createScene(canvas, hooks, cast) {
       const x = board[i];
       const text = mode !== 'race' || ended || !x || x.place ? null : x.out ? 'OUT' : x.down ? 'DOWN' : x.stuck ? `STUCK ×${x.stuck}` : x.dir < 0 ? (canvas.clientWidth < 600 ? '↩' : '↩ WRONG WAY') : null;
       const tag = tags[i];
-      tag.visible = Boolean(text) && r.root.visible && r.pose.visible && !shot;
+      tag.visible = Boolean(text) && !r.air && r.root.visible && r.pose.visible && !shot;
       if (!tag.visible) return;
       if (tag.name !== text) {
         tag.name = text;
@@ -530,6 +532,7 @@ export async function createScene(canvas, hooks, cast) {
       r.pose.rotation.set(x.down && r.live ? -Math.PI / 2 : 0, 0, 0);
       r.lift = x.down && r.live ? 0.27 : 0;
       if (!x.out) r.root.rotation.set(0, x.place ? Math.PI : heading(x.dir), 0);
+      r.cake = race.over && x.out && finalOrder.indexOf(i) < 3 ? finalOrder.indexOf(i) + 1 : 0; // ghosts get theirs too
       if (place) (r.root.position.copy(podiumSpot(place)), (r.root.rotation.y = Math.PI));
       else if (!x.out) r.root.position.copy(at(x.lane, x.y));
       rest(r, { ...x, place });
@@ -608,6 +611,48 @@ export async function createScene(canvas, hooks, cast) {
       r.pose.rotation.set(0, 0, 0);
       r.lift = 0;
     },
+    // Knocked down when already down: over and over, off the nearest side.
+    async roll(ev, r) {
+      setSticky(r.index, false);
+      const dir = Math.sign(ev.lane - 2.5);
+      say(r, 'panic', 'panic');
+      sound('wobble');
+      pop('NOT AGAIN!', top(r, 0.7), '#ff8f6b');
+      r.air = true;
+      const from = r.root.position.clone();
+      const to = at(ev.lane, ev.y);
+      let puffs = 0;
+      await tween(SHOW.roll, (t) => {
+        const k = t * t * (3 - 2 * t);
+        r.root.position.lerpVectors(from, to, k);
+        r.pose.rotation.x = (-Math.PI / 2) * (1 - Math.max(0, t - 0.8) * 5); // and up on the very edge
+        r.pose.rotation.y = dir * Math.PI * 2 * Math.max(1, Math.round(Math.abs(to.x - from.x) / 1.6)) * k;
+        r.lift = 0.27 * (1 - Math.max(0, t - 0.8) * 5);
+        if (t * 7 > puffs) (puffs++, fx.puff(r.root.position.clone().setY(0.08), { count: 3, size: 0.13, force: 1.2 }));
+      });
+      r.pose.rotation.set(0, 0, 0);
+      r.lift = 0;
+    },
+    // A second wind: up, out of the honey, and round to face the finish.
+    async recover(ev, r) {
+      const was = board[ev.i];
+      r.air = true;
+      setSticky(r.index, false);
+      sound('rush');
+      r.kick(9);
+      fx.ring(r.root.position, { color: '#7be08a', size: 1.8 });
+      const from = r.root.rotation.y;
+      await tween(760, (t) => {
+        if (was.down) (r.pose.rotation.x = (-Math.PI / 2) * (1 - outBack(Math.min(1, t * 1.6)))), (r.lift = 0.27 * (1 - t) + Math.sin(t * Math.PI) * 0.4);
+        if (was.dir < 0) r.root.rotation.y = lerp(from, heading(1) + Math.PI * 2, smooth(t));
+      });
+      r.pose.rotation.x = r.lift = 0;
+      r.root.rotation.y = heading(1);
+      say(r, 'idle', 'joy');
+      r.air = false;
+      pop('SECOND WIND!', top(r, 0.9), '#7be08a');
+      await wait(SHOW.recover - 820);
+    },
     async fall(ev, r) {
       r.live = false;
       r.air = true;
@@ -666,7 +711,7 @@ export async function createScene(canvas, hooks, cast) {
       sound('cheer');
       cheer(1);
       const p = r.root.position.clone();
-      hooks.title(['FIRST!', 'SECOND!', 'THIRD!'][ev.place - 1] ?? 'FINISHED!', r.name);
+      hooks.title(['FIRST!', 'SECOND!', 'THIRD!'][ev.place - 1] ?? 'FINISHED!', ev.last ? `${r.name}, the last one standing` : r.name);
       punch.flash = 0.7;
       sound('camera');
       say(r, 'cheer', 'joy');
@@ -749,7 +794,7 @@ export async function createScene(canvas, hooks, cast) {
       await wait(SHOW.spared);
     },
     async end(ev) {
-      hooks.title('RACE OVER!', { three: 'Three racers have finished', nobody: board.some((x) => x.place) ? 'Nobody is left on the table' : 'Everybody has fallen off the table', served: 'Dinner is served: no cards left' }[ev.why]);
+      hooks.title('RACE OVER!', { three: 'Three racers have finished', last: 'Every place is taken', nobody: board.some((x) => x.place) ? 'Nobody is left on the table' : 'Everybody has fallen off the table', served: 'Dinner is served: no cards left' }[ev.why]);
       ended = true;
       sound('bell');
       cheer(1);

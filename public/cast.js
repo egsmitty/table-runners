@@ -12,14 +12,14 @@ const STYLE = [
   { pace: 13, hop: 0.13, waddle: 0.12, lean: 0.22, spread: 0.5, swing: 1 },
 ];
 const MOOD = {
-  calm: { lid: 0.15, tilt: -0.12, raise: 0, smile: 1, open: 0, pupil: 1 },
-  smug: { lid: 0.55, tilt: 0.15, raise: 0.01, smile: 1.2, open: 0, pupil: 1 },
-  run: { lid: 0.3, tilt: 0.42, raise: -0.02, smile: 0.7, open: 0, pupil: 0.9 },
-  joy: { lid: -0.05, tilt: -0.3, raise: 0.05, smile: 1, open: 1, pupil: 1.2 },
-  panic: { lid: -0.35, tilt: -0.55, raise: 0.07, smile: 0, open: 1.25, pupil: 0.45 },
+  calm: { lid: -0.18, tilt: -0.12, raise: 0, smile: 1, open: 0, pupil: 1 },
+  smug: { lid: 0.22, tilt: 0.15, raise: 0.01, smile: 1.2, open: 0, pupil: 1 },
+  run: { lid: 0, tilt: 0.42, raise: -0.02, smile: 0.7, open: 0, pupil: 0.9 },
+  joy: { lid: -0.3, tilt: -0.3, raise: 0.05, smile: 1, open: 1, pupil: 1.2 },
+  panic: { lid: -0.55, tilt: -0.55, raise: 0.07, smile: 0, open: 1.25, pupil: 0.45 },
   hurt: { lid: 1.25, tilt: 0.5, raise: -0.02, smile: -0.8, open: 0.35, pupil: 1 },
-  dizzy: { lid: 0.4, tilt: -0.4, raise: 0.03, smile: -0.5, open: 0.3, pupil: 0.6 },
-  sad: { lid: 0.6, tilt: -0.55, raise: 0.02, smile: -1, open: 0, pupil: 1.1 },
+  dizzy: { lid: 0.05, tilt: -0.4, raise: 0.03, smile: -0.5, open: 0.3, pupil: 0.6 },
+  sad: { lid: 0.3, tilt: -0.55, raise: 0.02, smile: -1, open: 0, pupil: 1.1 },
 };
 
 export class Spring {
@@ -110,6 +110,7 @@ export class Racer {
     this.p = { model };
     for (const n of ['body', 'face', 'smile', 'open', 'lid', 'flower', 'shade', 'pull', 'toastA', 'toastB']) this.p[n] = part(n);
     this.sides = [['L', 1], ['R', -1]].map(([n, s]) => ({ s, ...Object.fromEntries(['leg', 'knee', 'arm', 'elbow', 'hand', 'eye', 'pupil', 'lid', 'brow'].map((k) => [k, part(k + n)])) }));
+    for (const m of [this.p.smile, this.p.open]) m.position.z += [0.02, 0.02, 0.055, 0.01][i];
     this.browY = this.sides[0].brow.position.y;
     this.bodyY = this.p.body.position.y;
     this.toastY = this.p.toastA?.position.y;
@@ -181,7 +182,7 @@ export class Racer {
     const wave = Math.sin(this.phase);
     const step = Math.abs(wave);
     s.squash.target = 1 + (running ? step * 0.07 - 0.03 : act === 'cheer' ? step * 0.12 - 0.05 : wave * 0.014) + THREE.MathUtils.clamp(this.vel.y * 0.035, -0.12, 0.3);
-    const tall = THREE.MathUtils.clamp(s.squash.step(dt), 0.35, 1.9);
+    const tall = THREE.MathUtils.clamp(s.squash.step(dt), 0.58, 1.7);
     this.squash.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
     s.leanX.target = running ? style.lean : act === 'panic' ? -0.16 : act === 'taunt' ? -0.12 : act === 'sad' ? 0.2 : 0;
     s.leanZ.target = running ? wave * style.waddle : act === 'cheer' ? wave * 0.2 : act === 'taunt' ? wave * 0.24 : act === 'panic' ? wave * 0.1 : 0;

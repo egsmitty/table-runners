@@ -7,7 +7,7 @@
 <title>Table Runners</title>
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
-<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/addons/"}}</script>
 </head>
 <body data-phase="home">
 <div id="stage">
@@ -15,15 +15,21 @@
   <header id="bar" hidden>
     <strong id="race-label"></strong>
     <span class="grow"></span>
+    <button id="voice" class="round" aria-label="Announcer on or off"></button>
     <button id="mute" class="round" aria-label="Sound on or off"></button>
     <button id="help" class="round" aria-label="How to play">?</button>
     <button id="leave" class="round" aria-label="Leave the table">✕</button>
   </header>
+  <div id="title" aria-live="polite"></div>
+  <div id="nameplate"></div>
+  <div id="count"></div>
+  <div id="pops"></div>
   <div id="card" aria-live="polite"></div>
   <p id="call" aria-live="polite"></p>
   <div id="floaters"></div>
 </div>
 <main id="panel"></main>
+<div id="loading"><p>Setting the table…</p></div>
 <p id="offline" hidden>Reconnecting…</p>
 <dialog id="rules">
   <h2>How to play</h2>
@@ -39,13 +45,29 @@
     <li>Bump into someone and you shove them along.</li>
     <li>Off the edge is out. That includes the back edge, for anyone running the wrong way.</li>
     <li>A toppled racer spends their next card getting up.</li>
-    <li>Gravy topples whoever ends up in it. The cat swats the leader back two squares. The dinner bell moves everyone one square.</li>
+    <li><b>Sugar rush:</b> the second time through the deck, every dash is one square longer.</li>
     <li>The race stops when three have finished, when nobody is left, or when dinner is served. Then the rest are placed by distance.</li>
   </ul>
+  <h3>Wild cards</h3>
+  <ul>
+    <li><b>The cat</b> swats the leader back two. <b>Dinner bell</b> moves everyone standing one square.</li>
+    <li><b>Gravy</b> topples whoever ends up in it. <b>Jelly</b> bounces them two squares on.</li>
+    <li><b>Comeback cork</b> fires whoever is last three squares forward.</li>
+    <li><b>Wobbly leg</b> slides everyone one lane. <b>Lazy Susan</b> mirrors all the lanes.</li>
+    <li><b>Tablecloth yank</b> topples everyone except whoever is last.</li>
+  </ul>
+  <h3>Your gadget</h3>
+  <p>Everyone gets one gadget per race. Fire it at any racer, any time. It goes off before the next card.</p>
+  <ul>
+    <li><b>Champagne cork:</b> three squares forward, over everybody's heads.</li>
+    <li><b>Pepper mill:</b> a sneeze, two squares back.</li>
+    <li><b>Old switcheroo:</b> swaps them with the racer just ahead. The leader swaps with the one behind.</li>
+    <li><b>Honey dipper:</b> they ignore their next two cards, but no wobble can move them.</li>
+  </ul>
   <h3>Thump the table</h3>
-  <p>Once in the whole game, during any race, you can thump the table. Every racer slides one lane to the side you choose.</p>
+  <p>Once in the whole game, you can thump the table. Every racer slides one lane to the side you choose.</p>
   <h3>Coins</h3>
-  <p>Slips pay double in race 2 and triple in race 3. You can never drop below zero.</p>
+  <p>Slips pay double in race 2 and triple in race 3, and each race has more wild cards. You can never drop below zero.</p>
   <form method="dialog"><button class="main">Got it</button></form>
 </dialog>
 <script src="/socket.io/socket.io.js"></script>

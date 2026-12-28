@@ -15,6 +15,12 @@ const mesh = (geo, material, x = 0, y = 0, z = 0) => {
   m.castShadow = m.receiveShadow = true;
   return m;
 };
+// Lamps and flames are brighter than white, which is what makes them glow.
+const glow = (hex, power = 3, o = {}) => {
+  const m = new THREE.MeshBasicMaterial({ color: hex, ...o });
+  m.color.multiplyScalar(power);
+  return m;
+};
 const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
 
 function paint(w, h, draw, repeat) {
@@ -50,9 +56,9 @@ const wood = (base, line, planks, repeat) => paint(512, 512, (c) => {
 }, repeat);
 
 const THEMES = [
-  { hemi: 1.0, sky: '#ffe9cf', ground: '#7a4a36', sun: 3.1, sunColor: '#ffc98a', fire: 40, fog: '#2a4742', env: 0.5, disco: 0, rain: 0, bloom: 0.28 },
+  { hemi: 0.85, sky: '#ffe9cf', ground: '#7a4a36', sun: 2.5, sunColor: '#ffc98a', fire: 40, fog: '#2a4742', env: 0.5, disco: 0, rain: 0, bloom: 0.28 },
   { hemi: 0.42, sky: '#8fb0e8', ground: '#2c2440', sun: 1.1, sunColor: '#9fc0ff', fire: 130, fog: '#141d2c', env: 0.26, disco: 0, rain: 1, bloom: 0.45 },
-  { hemi: 0.5, sky: '#b79bff', ground: '#40205c', sun: 0.85, sunColor: '#e3c8ff', fire: 40, fog: '#170d2b', env: 0.32, disco: 1, rain: 0, bloom: 0.62 },
+  { hemi: 0.26, sky: '#b79bff', ground: '#40205c', sun: 0.38, sunColor: '#e3c8ff', fire: 30, fog: '#170d2b', env: 0.24, disco: 1, rain: 0, bloom: 0.62 },
 ];
 
 export function buildRoom(scene) {
@@ -74,17 +80,17 @@ export function buildRoom(scene) {
   const rows = LENGTH + 1;
   const px = 128;
   const clothMap = paint(LANES * px, rows * px, (c, w, h) => {
-    c.fillStyle = '#fbefd6';
+    c.fillStyle = '#f2d7a6';
     c.fillRect(0, 0, w, h);
     for (let lane = 0; lane < LANES; lane++) for (let y = 0; y < rows; y++) {
       const x = lane * px;
       const top = h - (y + 1) * px;
       const edge = lane === 0 || lane === LANES - 1;
       if ((lane + y) % 2) {
-        c.fillStyle = edge ? '#f0a58c' : '#bfd8c4';
+        c.fillStyle = edge ? '#e6775a' : '#86bfa6';
         c.fillRect(x, top, px, px);
       }
-      c.strokeStyle = edge ? '#d2593f' : '#7fa88c';
+      c.strokeStyle = edge ? '#b8442c' : '#4f8f78';
       c.globalAlpha = 0.45;
       c.lineWidth = 3;
       for (let k = 0; k < 4; k++) {
@@ -257,7 +263,7 @@ export function buildRoom(scene) {
   /* Fireplace */
   hearth.add(mesh(new RoundedBoxGeometry(6, 5.4, 1.5, 3, 0.1), mat('#9b4a38', { roughness: 0.95 }), 0, FLOOR + 2.7, 0.6), mesh(new RoundedBoxGeometry(7, 0.4, 2.1, 3, 0.1), walnut, 0, FLOOR + 5.5, 0.8), mesh(new THREE.BoxGeometry(3.4, 3, 0.1), mat('#120b0b'), 0, FLOOR + 1.6, 1.37));
   const flames = Array.from({ length: 7 }, (_, i) => {
-    const f = new THREE.Mesh(new THREE.ConeGeometry(0.42 - Math.abs(i - 3) * 0.05, 1.7 - Math.abs(i - 3) * 0.25, 9), new THREE.MeshBasicMaterial({ color: ['#ff5a1f', '#ff8a2a', '#ffc83d'][i % 3], transparent: true, opacity: 0.9 }));
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.42 - Math.abs(i - 3) * 0.05, 1.7 - Math.abs(i - 3) * 0.25, 9), glow(['#ff5a1f', '#ff8a2a', '#ffc83d'][i % 3], 2.6, { transparent: true, opacity: 0.9 }));
     f.position.set((i - 3) * 0.36, FLOOR + 0.95, 1.65 + (i % 2) * 0.18);
     hearth.add(f);
     return f;
@@ -282,7 +288,7 @@ export function buildRoom(scene) {
     chandelier.add(hoop);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), new THREE.MeshBasicMaterial({ color: '#ffe6a8' }));
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), glow('#ffe6a8', 3.2));
       bulb.scale.y = 1.6;
       bulb.position.set(Math.cos(a) * r, y + 0.33, Math.sin(a) * r);
       chandelier.add(bulb, mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.24, 8), cream, Math.cos(a) * r, y + 0.12, Math.sin(a) * r), mesh(new THREE.OctahedronGeometry(0.08), mat('#dff4ff', { roughness: 0.05, metalness: 0.2 }), Math.cos(a) * r, y - 0.18, Math.sin(a) * r));
@@ -293,7 +299,7 @@ export function buildRoom(scene) {
 
   /* Mirror ball and beams */
   const ball = new THREE.Group();
-  ball.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 4), mat('#e8ecff', { roughness: 0.08, metalness: 1, flatShading: true, envMapIntensity: 2.5 })), mesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 6), brass, 0, 4.3, 0));
+  ball.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 4), mat('#e8ecff', { roughness: 0.08, metalness: 1, flatShading: true, envMapIntensity: 1.6 })), mesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 6), brass, 0, 4.3, 0));
   ball.position.set(0, 13, MID - 1);
   room.add(ball);
   const beamGeo = new THREE.ConeGeometry(1.5, 11, 28, 1, true).translate(0, -5.5, 0);
@@ -370,7 +376,7 @@ export function buildRoom(scene) {
   const wicks = [];
   for (const x of [-2.75, 2.75]) {
     const stick = mesh(lathe([[0.3, 0], [0.28, 0.06], [0.07, 0.14], [0.05, 0.42], [0.1, 0.5], [0.05, 0.58], [0.14, 0.7], [0.1, 0.74]]), brass, x, -0.03, 1.15);
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), new THREE.MeshBasicMaterial({ color: '#ffd76a' }));
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), glow('#ffd76a', 4));
     flame.position.y = 1.42;
     stick.add(mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.62, 14), cream, 0, 1.02, 0), flame);
     table.add(stick);
@@ -452,18 +458,18 @@ export function buildRoom(scene) {
         rain.geometry.attributes.position.needsUpdate = true;
       }
       const pulse = Math.exp(-beat.since * 4);
-      ball.position.y = 13 - now.disco * 7;
+      ball.position.y = 13 - now.disco * 5.4;
       ball.rotation.y = ms / 1400;
       beams.forEach((b, i) => {
-        b.material.opacity = now.disco * (0.05 + pulse * 0.07);
+        b.material.opacity = now.disco * (0.018 + pulse * 0.03);
         b.visible = now.disco > 0.02;
         b.rotation.set(Math.sin(ms / 900 + i * 1.3) * 0.45, 0, Math.cos(ms / 1150 + i * 2) * 0.35 + (i % 2 ? -0.45 : 0.45));
       });
       spots.forEach((l, i) => {
-        l.intensity = now.disco * (120 + pulse * 160);
+        l.intensity = now.disco * (26 + pulse * 40);
         l.target.position.set(Math.sin(ms / 800 + i * 3) * 3, 0, MID + Math.cos(ms / 1000 + i * 2) * 5);
       });
-      tileMat.opacity = now.disco * (0.22 + pulse * 0.4);
+      tileMat.opacity = now.disco * (0.4 + pulse * 0.45);
       tiles.visible = now.disco > 0.02;
       if (tiles.visible && beat.count !== tiles.userData.beat) {
         tiles.userData.beat = beat.count;

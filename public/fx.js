@@ -98,6 +98,7 @@ const any = (list) => list[Math.floor(Math.random() * list.length)];
 export function createFx(scene) {
   const shards = new Pool(scene, new THREE.TetrahedronGeometry(0.1), new THREE.MeshStandardMaterial({ roughness: 0.35, flatShading: true }), 260);
   const paper = new Pool(scene, new THREE.BoxGeometry(0.1, 0.006, 0.065), new THREE.MeshStandardMaterial({ roughness: 0.6 }), 420);
+  const globs = new Pool(scene, new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.12 }), 200);
   const smoke = new Puffs(scene, 260, false);
   const glow = new Puffs(scene, 260, true);
   const rings = [];
@@ -105,7 +106,7 @@ export function createFx(scene) {
   const speed = (n) => new THREE.Vector3(jitter(n), Math.random() * n * 0.6, jitter(n));
   return {
     update(dt) {
-      for (const p of [shards, paper, smoke, glow]) p.update(dt);
+      for (const p of [shards, paper, globs, smoke, glow]) p.update(dt);
       for (let i = rings.length - 1; i >= 0; i--) {
         const r = rings[i];
         r.t += dt / r.life;
@@ -137,8 +138,8 @@ export function createFx(scene) {
     spark(at, { color = '#ffd76a', count = 14, size = 0.06, force = 4, life = 0.6, gravity = 5 } = {}) {
       for (let i = 0; i < count; i++) glow.add({ p: at.clone(), v: speed(force), size: size * (0.5 + Math.random()), life: life * (0.5 + Math.random()), grow: -0.03, gravity, drag: 0.8, alpha: 1 }, color);
     },
-    drops(at, color, count = 18, force = 4) {
-      for (let i = 0; i < count; i++) shards.add({ p: at.clone(), v: new THREE.Vector3(jitter(force), 1.5 + Math.random() * force * 0.7, jitter(force)), size: 0.35 + Math.random() * 0.5, life: 1.1, floor: 0.03, bounce: 0.1 }, color);
+    drops(at, color, count = 18, force = 4, size = 0.7) {
+      for (let i = 0; i < count; i++) globs.add({ p: at.clone(), v: new THREE.Vector3(jitter(force), 1.5 + Math.random() * force * 0.7, jitter(force)), size: size * (0.5 + Math.random() * 0.8), life: 1.1, floor: 0.03, bounce: 0.1 }, color);
     },
     ring(at, { color = '#ffffff', size = 1.6, life = 0.5 } = {}) {
       const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));

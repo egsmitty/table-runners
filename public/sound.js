@@ -1,10 +1,13 @@
 // Small synthesized sounds, so there is nothing to download.
 let ctx = null;
-export let muted = localStorage.getItem('muted') === '1';
+let off = localStorage.getItem('muted') === '1';
+export const muted = () => off;
+export const audio = () => ctx;
 export function toggleMute() {
-  muted = !muted;
-  localStorage.setItem('muted', muted ? '1' : '0');
-  return muted;
+  off = !off;
+  localStorage.setItem('muted', off ? '1' : '0');
+  if (off) speechSynthesis?.cancel();
+  return off;
 }
 addEventListener('pointerdown', () => {
   ctx ??= new AudioContext();
@@ -52,9 +55,34 @@ const sounds = {
   thump: () => (tone(95, 32, 420, { gain: 0.45 }), noise(260, 1500, 0.3)),
   meow: () => (tone(480, 840, 220, { type: 'sawtooth', gain: 0.05 }), tone(840, 380, 480, { type: 'sawtooth', gain: 0.05, delay: 210 })),
   cheer: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 260, { type: 'triangle', delay: i * 90, gain: 0.12 })),
+  wobble: () => [0, 130, 260, 390, 520].forEach((delay, i) => tone(500 + (i % 2) * 220, 620 - (i % 2) * 160, 120, { type: 'triangle', gain: 0.1, delay })),
+  ghost: () => (tone(420, 880, 700, { gain: 0.07 }), tone(630, 1320, 700, { gain: 0.04, delay: 60 })),
+  camera: () => (noise(40, 5000, 0.4), setTimeout(() => ctx && noise(60, 3000, 0.3), 70)),
+  rush: () => [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => tone(330 * 1.19 ** i, 340 * 1.19 ** i, 170, { type: 'square', gain: 0.05, delay: i * 65 })),
+  boing: () => (tone(140, 620, 180, { type: 'triangle', gain: 0.2 }), tone(620, 250, 260, { type: 'triangle', gain: 0.12, delay: 170 })),
+  cork: () => (tone(300, 1500, 60, { gain: 0.35 }), noise(90, 900, 0.8), setTimeout(() => ctx && noise(700, 5200, 0.25), 60)),
+  whoosh: () => noise(330, 900, 0.35),
+  whirl: () => [0, 300, 600, 900].forEach((delay) => tone(260, 760, 300, { gain: 0.08, delay })),
+  grind: () => [0, 90, 180, 270, 360, 450, 540].forEach((d) => setTimeout(() => ctx && noise(70, 1700, 0.35), d)),
+  inhale: () => tone(260, 900, 360, { type: 'sine', gain: 0.08 }),
+  sneeze: () => (noise(420, 1500, 1), tone(700, 120, 300, { type: 'sawtooth', gain: 0.12 })),
+  squelch: () => (tone(230, 90, 160, { type: 'sine', gain: 0.25 }), noise(180, 500, 0.4)),
+  clang: () => [620, 940, 1490, 2210].forEach((f) => tone(f, f * 0.98, 600, { gain: 0.06 })),
+  drumroll: () => Array.from({ length: 16 }, (_, i) => setTimeout(() => ctx && noise(45, 1500, 0.2 + i * 0.015), i * 54)),
+  tada: () => [523, 659, 784].forEach((f) => (tone(f, f, 110, { type: 'square', gain: 0.04 }), tone(f * 1.335, f * 1.335, 480, { type: 'square', gain: 0.04, delay: 130 }))),
+  rip: () => (noise(520, 2600, 0.7), tone(200, 1200, 420, { type: 'sawtooth', gain: 0.05 })),
+  fizzle: () => (tone(500, 90, 420, { type: 'square', gain: 0.05 }), noise(260, 4200, 0.12)),
+  thunder: () => (noise(1900, 130, 1.6), setTimeout(() => ctx && noise(1300, 80, 1.4), 320)),
+  tick: () => tone(740, 740, 130, { type: 'square', gain: 0.08 }),
+  go: () => (tone(1480, 1480, 520, { type: 'square', gain: 0.08 }), noise(300, 3000, 0.3)),
+  // Each racer has a voice of sorts.
+  voice0: () => (tone(1500, 2300, 260, { gain: 0.06 }), tone(2300, 2100, 300, { gain: 0.05, delay: 240 })),
+  voice1: () => [0, 110, 220].forEach((delay, i) => tone(180 + i * 40, 260 + i * 60, 90, { type: 'sawtooth', gain: 0.07, delay })),
+  voice2: () => (noise(50, 2500, 0.5), tone(700, 1400, 120, { type: 'square', gain: 0.05, delay: 60 }), tone(1870, 1870, 300, { gain: 0.08, delay: 190 })),
+  voice3: () => [0, 90, 260].forEach((delay) => tone(120, 118, 70, { type: 'sawtooth', gain: 0.12, delay })),
   card: () => noise(70, 2400, 0.2),
   coin: () => (tone(980, 980, 80, { gain: 0.08 }), tone(1310, 1310, 220, { delay: 80, gain: 0.08 })),
 };
 export function play(name) {
-  if (ctx && !muted) sounds[name]?.();
+  if (ctx && !off) sounds[name]?.();
 }

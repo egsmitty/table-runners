@@ -63,6 +63,8 @@ const sounds = {
   rush: () => [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => tone(330 * 1.19 ** i, 340 * 1.19 ** i, 170, { type: 'square', gain: 0.05, delay: i * 65 })),
   boing: () => (tone(140, 620, 180, { type: 'triangle', gain: 0.2 }), tone(620, 250, 260, { type: 'triangle', gain: 0.12, delay: 170 })),
   cork: () => (tone(300, 1500, 60, { gain: 0.35 }), noise(90, 900, 0.8), setTimeout(() => ctx && noise(700, 5200, 0.25), 60)),
+  yawn: () => (tone(300, 520, 260, { type: 'triangle', gain: 0.09 }), tone(520, 170, 520, { type: 'triangle', delay: 260, gain: 0.09 })),
+  snore: () => (tone(70, 95, 380, { type: 'sawtooth', gain: 0.07 }), noise(340, 260, 0.35)),
   honk: () => [0, 170].forEach((delay, i) => [233, 294, 349].forEach((f) => tone(f, f * 0.97, i ? 420 : 120, { type: 'sawtooth', gain: 0.06, delay }))),
   whoosh: () => noise(330, 900, 0.35),
   whirl: () => [0, 300, 600, 900].forEach((delay) => tone(260, 760, 300, { gain: 0.08, delay })),

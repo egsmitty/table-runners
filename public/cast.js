@@ -23,6 +23,7 @@ const MOOD = {
   panic: { lid: -1.25, tilt: -0.55, raise: 0.07, smile: 0, open: 1.25, pupil: 0.45 },
   hurt: { lid: 1.3, tilt: 0.5, raise: -0.02, smile: -0.8, open: 0.35, pupil: 1 },
   dizzy: { lid: -0.45, tilt: -0.4, raise: 0.03, smile: -0.5, open: 0.3, pupil: 0.6 },
+  sleep: { lid: 1.35, tilt: -0.2, raise: 0, smile: 0.4, open: 0.3, pupil: 1 },
   sad: { lid: -0.3, tilt: -0.55, raise: 0.02, smile: -1, open: 0, pupil: 1.1 },
 };
 

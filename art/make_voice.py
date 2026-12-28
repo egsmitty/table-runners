@@ -26,6 +26,7 @@ for r, n in enumerate(NAMES):
     for k, t in enumerate(FALL[r]): L[f'fall{r}{"ab"[k]}'] = t
     L |= {f'finish{r}1': f'{n} wins the race!', f'finish{r}2': f'{n} comes home second!', f'finish{r}3': f'{n} takes third!',
           f'topple{r}': f'{n} falls flat!', f'rise{r}': f'{n} is back up!', f'back{r}': f'{n} is running the wrong way!', f'front{r}': f'{n} turns around again!',
+          f'nap{r}': f'{n} has nodded off!', f'wave{r}': f'{n} stops to wave at the crowd!',
           f'slip{r}': f'{n} slips in the gravy!', f'cork{r}': f'{n} has lift-off!', f'sneeze{r}': f'Bless you, {n}!',
           f'honey{r}': f'{n} is stuck in honey!', f'cat{r}': f'Look out, {n}! The cat!', f'lead{r}': f'{n} takes the lead!', f'swap{r}': f'{n} swaps places!'}
 L |= dict(bell="Dinner bell! Everybody shuffles!", rush="Sugar rush! Every dash goes further!", lazy="Round and round they go!", yank="There goes the tablecloth!",

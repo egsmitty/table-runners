@@ -39,6 +39,18 @@ test('on the floor every move is one square, and only a second wind gets you up'
   assert.deepEqual([cork.racers[3].down, cork.racers[3].y], [true, 4]);
 });
 
+test('a nap costs the next card, a second wind ends it, and waving costs only itself', () => {
+  const race = run(stacked({ k: 'nap', r: 1 }, { k: 'trip', r: 1 }, { k: 'go', r: 1, n: 2 }, { k: 'wave', r: 1 }, { k: 'nap', r: 1 }, { k: 'up', r: 1 }, { k: 'cat' }), 2);
+  const x = race.racers[1];
+  assert.deepEqual([x.nap, x.down, x.y], [false, false, 0], 'they slept through the trip');
+  run(race, 2);
+  assert.equal(x.y, 2);
+  run(race, 1);
+  assert.ok(x.nap);
+  run(race, 1);
+  assert.deepEqual([x.nap, x.y], [false, 3]);
+});
+
 test('running backwards off the table is out', () => {
   const race = run(stacked({ k: 'turn', r: 2 }, { k: 'go', r: 2, n: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'cat' }), 2);
   assert.deepEqual([race.racers[2].out, race.racers[2].y], [0, -2], 'two spare squares behind the start');
@@ -295,13 +307,13 @@ test('honey survives a thump, and the second lap is a sugar rush', () => {
 
 test('the page can replay every event and end up exactly where the rules did', () => {
   for (let t = 0; t < 300; t++) {
-    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn', 'up'][i % 3], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'baguette', 'rocket', 'lazy', 'yank', 'encore', 'trade'][(i + t) % 9] }][i % 5 % 4]));
+    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn', 'up', 'nap', 'wave'][(i + t) % 5], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'baguette', 'rocket', 'lazy', 'yank', 'encore', 'trade'][(i + t) % 9] }][i % 5 % 4]));
     if (t % 2) race.racers.forEach((x) => (x.wrap = true));
     while (!race.over) {
       const copy = structuredClone(race.racers);
       g.flip(race);
       race.events.forEach((ev) => applyEvent(copy, ev));
-      copy.forEach((x, i) => assert.deepEqual([x.lane, x.y, x.dir, x.down, x.stuck, x.wrap, Boolean(x.out), x.place], (({ lane, y, dir, down, stuck, wrap, out, place }) => [lane, y, dir, down, stuck, wrap, Boolean(out), place])(race.racers[i]), JSON.stringify(race.events)));
+      copy.forEach((x, i) => assert.deepEqual([x.lane, x.y, x.dir, x.down, x.stuck, x.nap, x.wrap, Boolean(x.out), x.place], (({ lane, y, dir, down, stuck, nap, wrap, out, place }) => [lane, y, dir, down, stuck, nap, wrap, Boolean(out), place])(race.racers[i]), JSON.stringify(race.events)));
       const spots = race.racers.filter((x) => !x.out && !x.place).map((x) => `${x.lane},${x.y}`);
       assert.equal(new Set(spots).size, spots.length, 'two racers on one square');
       for (const { e } of race.events) assert.ok(e in SHOW, `${e} needs a length`);

@@ -11,7 +11,7 @@ function guessDeck(view) {
   view.form.forEach((f, r) => {
     cards.push({ k: 'up', r });
     for (let i = 0; i < f.veers; i++) cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
-    for (let i = 0; i < f.mishaps; i++) cards.push({ k: randomInt(2) ? 'trip' : 'turn', r });
+    for (let i = 0; i < f.mishaps; i++) cards.push({ k: ['trip', 'turn', 'nap', 'wave'][randomInt(4)], r });
     for (let left = f.steps - f.veers; left > 0; ) {
       const n = Math.min(left, 1 + randomInt(3));
       cards.push({ k: 'go', r, n });
@@ -37,7 +37,7 @@ export function chooseSlip(view, runs = 40, careful = false) {
 
 export function choosePlant(view) {
   // Betting comes later, so the most useful secret is one that changes a racer's chances a lot.
-  const score = (c) => (c.k === 'go' ? c.n : c.r === undefined ? 1.2 : c.k === 'veer' ? 0.5 : 2) + randomInt(100) / 80;
+  const score = (c) => (c.k === 'go' ? c.n : c.r === undefined ? 1.2 : c.k === 'veer' || c.k === 'wave' ? 0.5 : c.k === 'nap' ? 1 : 2) + randomInt(100) / 80;
   return view.hand.map((c, i) => [score(c), i]).sort((a, b) => b[0] - a[0])[0][1];
 }
 

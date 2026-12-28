@@ -104,6 +104,8 @@ function describe(c, { rush = 0, back = false } = {}) {
     trip: () => ['Trip', 'topples over, or rolls off if already down'],
     up: () => ['Second wind', 'gets up, faces the right way, moves 1'],
     turn: () => ['Dizzy', 'turns round and runs the other way'],
+    nap: () => ['Nap', 'dozes off and sleeps through their next card'],
+    wave: () => ['Showing off', 'stops to wave at the crowd'],
     cat: () => ['The cat', 'swats the leader 2 squares back'],
     bell: () => ['Dinner bell', 'everyone moves 1 square'],
     gravy: () => ['Gravy spill', '4 puddles that topple you'],
@@ -164,6 +166,7 @@ function sentence(c, race, racers) {
   const verb = who === 'You' ? '' : 's';
   const x = racers[c.r];
   const back = x?.dir < 0;
+  if (x?.nap && !x.stuck && !c.stunt && c.k !== 'up') return [`${n}’s card, but they are fast asleep!`, ''];
   if (x?.down && c.k === 'trip') return [`${n} trips while on the floor!`, ''];
   if (x && !c.stunt && c.k !== 'up' && x.stuck) return [`${n}’s card, but they are stuck in honey!`, ''];
   if (x?.down && c.k === 'go') return [`${n} crawls 1 square${back ? ' backwards' : ''}.`, 'On the floor every move is 1 square, until their second wind.'];
@@ -172,8 +175,10 @@ function sentence(c, race, racers) {
     go: () => [`${n} dashes ${c.n + rush}${back ? ' backwards' : ''}!`, back ? 'Still running the wrong way.' : rush ? 'Sugar rush: 1 extra square.' : ''],
     veer: () => [`${n} sidesteps toward the ${side(c.d)}.`, ''],
     trip: () => [`${n} trips!`, ''],
-    up: () => [`${n} gets a second wind!`, x?.down || back || x?.stuck ? 'Back on track, and 1 square forward.' : '1 square forward.'],
+    up: () => [`${n} gets a second wind!`, x?.down || back || x?.stuck || x?.nap ? 'Back on track, and 1 square forward.' : '1 square forward.'],
     turn: () => [`${n} gets dizzy!`, ''],
+    nap: () => [`${n} yawns…`, ''],
+    wave: () => [`${n} stops to show off!`, ''],
     cat: () => ['The cat is after the leader!', ''],
     bell: () => ['Dinner bell!', 'Everyone moves 1 square.'],
     gravy: () => ['Gravy on the table!', 'Step in it and you topple over.'],
@@ -272,6 +277,9 @@ const scene = await createScene($('view'), {
       recover: [`${n} is back in the race!`, 'On their feet and facing the right way.', 'good'],
       turn: ev.dir < 0 ? [`${n} is running the WRONG WAY!`, 'Until another dizzy card or their second wind.', 'down'] : [`${n} is running the right way again.`, '', 'good'],
       stuck: [`${n} is stuck in honey!`, ev.left ? `This card is wasted. ${plural(ev.left, 'more card')} until they are free.` : 'This card is wasted, but now they are free.', 'down'],
+      nap: [`${n} dozes off!`, 'They will sleep through their next card.', 'down'],
+      wake: [`${n} wakes up!`, 'They slept through this card.', 'good'],
+      wave: [`${n} waves at the crowd.`, 'Very charming, but no squares this turn.'],
       wrap: [`${n} is wrapped up safely!`, 'The next knock does nothing.', 'good'],
       popped: [`Pop! The bubble wrap saves ${n}!`, 'It is used up now.', 'good'],
       encore: ev.card ? sentence(ev.card, race, racers) : ['Nothing to repeat!', 'That racer is gone, or nobody has moved yet.'],
@@ -287,6 +295,7 @@ const scene = await createScene($('view'), {
     }[ev.e];
     if (lines) caption(...lines);
     if (ev.e === 'stuck') stamp('Stuck in honey');
+    if (ev.e === 'wake') stamp('Asleep');
     if (ev.e === 'dud' || ev.e === 'fizzle') stamp('No effect');
     active = ev.i ?? active;
     drawBoard();
@@ -294,7 +303,7 @@ const scene = await createScene($('view'), {
       fall: [lineFor(pick(['falla', 'fallb']), ev.i), 2, 2500], finish: [lineFor(`finish${ev.place}`, ev.i), 2, 2500], rush: ['rush', 2],
       end: !['three', 'last'].includes(ev.why) && [ev.why === 'served' ? 'served' : 'nobody', 1, 2600], turn: [lineFor(ev.dir < 0 ? 'back' : 'front', ev.i)], recover: [lineFor(racers[ev.i]?.down ? 'rise' : 'front', ev.i)], roll: [lineFor('topple', ev.i)],
       gravy: race.events[0] === ev && ['gravy', 0], trample: [lineFor('topple', ev.i)], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
-    }[ev.e] ?? (['slip', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'baguette', 'encore', 'wrap', 'popped', 'horn', 'fizzle'].includes(ev.e) ? [ev.e] : null);
+    }[ev.e] ?? (['slip', 'nap', 'wave', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'baguette', 'encore', 'wrap', 'popped', 'horn', 'fizzle'].includes(ev.e) ? [ev.e] : null);
     if (c.k === 'trade' && ev.e === 'swap') announce('trade');
     else if (voice) announce(...voice);
   },
@@ -323,7 +332,7 @@ function drawBoard() {
   (start ? [0, 1, 2, 3] : ranking({ racers: board })).forEach((i, place) => {
     const x = board[i];
     const el = tiles[i];
-    const [status, tone] = x.out ? [`Out: ${ORDINAL[4 - x.out]}`, 'out'] : x.place ? [`Finished ${ORDINAL[x.place - 1]}`, 'good'] : x.down ? ['Fallen over', 'down'] : x.stuck ? [`Stuck: ${plural(x.stuck, 'card')}`, 'down'] : x.dir < 0 ? ['Wrong way!', 'down'] : [x.y < LENGTH ? `${LENGTH - x.y} to go` : 'Over the line!', ''];
+    const [status, tone] = x.out ? [`Out: ${ORDINAL[4 - x.out]}`, 'out'] : x.place ? [`Finished ${ORDINAL[x.place - 1]}`, 'good'] : x.down ? ['Fallen over', 'down'] : x.stuck ? [`Stuck: ${plural(x.stuck, 'card')}`, 'down'] : x.nap ? ['Fast asleep', 'down'] : x.dir < 0 ? ['Wrong way!', 'down'] : [x.y < LENGTH ? `${LENGTH - x.y} to go` : 'Over the line!', ''];
     el.className = `${tone} ${active === i ? 'active' : ''} ${backed.includes(i) ? 'backed' : ''}`;
     el.style.order = place;
     el.querySelector('.spot').textContent = x.out ? '✕' : board.every((o) => !o.y && !o.out) ? '–' : place + 1;

@@ -368,13 +368,13 @@ export async function createScene(canvas, hooks, cast) {
   function placeTags(now) {
     racers.forEach((r, i) => {
       const x = board[i];
-      const text = mode !== 'race' || ended || !x || x.place ? null : x.out ? 'OUT' : x.down ? 'DOWN' : x.stuck ? `STUCK ×${x.stuck}` : x.dir < 0 ? (canvas.clientWidth < 600 ? '↩' : '↩ WRONG WAY') : null;
+      const text = mode !== 'race' || ended || !x || x.place ? null : x.out ? 'OUT' : x.down ? 'DOWN' : x.stuck ? `STUCK ×${x.stuck}` : x.nap ? 'ASLEEP' : x.dir < 0 ? (canvas.clientWidth < 600 ? '↩' : '↩ WRONG WAY') : null;
       const tag = tags[i];
       tag.visible = Boolean(text) && !r.air && r.root.visible && r.pose.visible && !shot;
       if (!tag.visible) return;
       if (tag.name !== text) {
         tag.name = text;
-        tag.material.map = signFor(text, x.out ? '#c0271a' : x.down ? '#c46a00' : x.stuck ? '#a86f00' : '#7a3cc2');
+        tag.material.map = signFor(text, x.out ? '#c0271a' : x.down ? '#c46a00' : x.stuck ? '#a86f00' : x.nap ? '#3a62b5' : '#7a3cc2');
         tag.material.needsUpdate = true;
       }
       const size = (canvas.clientWidth < 600 ? 25 : 36) / canvas.clientHeight * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // in pixels, whatever the screen
@@ -485,8 +485,8 @@ export async function createScene(canvas, hooks, cast) {
 
   /* ---------- Where everything belongs, with no show ---------- */
   function rest(r, x) {
-    r.action = x.out ? 'ghost' : x.place ? (x.place < 4 ? 'cheer' : 'idle') : x.down ? 'down' : 'idle';
-    r.mood = x.out ? 'calm' : x.place ? (x.place < 4 ? 'joy' : 'sad') : x.down ? 'dizzy' : x.stuck ? 'sad' : x.dir < 0 ? 'dizzy' : 'calm';
+    r.action = x.out ? 'ghost' : x.place ? (x.place < 4 ? 'cheer' : 'idle') : x.down ? 'down' : x.nap ? 'sad' : 'idle';
+    r.mood = x.out ? 'calm' : x.place ? (x.place < 4 ? 'joy' : 'sad') : x.nap ? 'sleep' : x.down ? 'dizzy' : x.stuck ? 'sad' : x.dir < 0 ? 'dizzy' : 'calm';
   }
   function snap(race) {
     const want = new Set(race.gravy.map((g) => key(g.lane, g.y)));
@@ -798,6 +798,45 @@ export async function createScene(canvas, hooks, cast) {
       fx.puff(top(r, 0.8), { count: 10, size: 0.16 });
       pop('PFFT!', top(r, 0.8), '#ffffff');
       await wait(SHOW.fizzle);
+    },
+    async nap(_ev, r) {
+      closeUp(r, SHOW.nap, { side: 1, far: 3.2, look: 0.7, height: 1.1 });
+      sound('yawn');
+      say(r, r.action === 'down' ? 'down' : 'sad', 'sleep');
+      await tween(560, (t) => (r.pose.rotation.z = Math.sin(t * Math.PI * 2) * 0.12));
+      r.pose.rotation.z = 0;
+      pop('Zzz…', top(r, 0.9), '#9fc4ff');
+      sound('snore');
+      await wait(SHOW.nap - 580);
+    },
+    async wake(_ev, r) {
+      const flat = r.action === 'down';
+      sound('snore');
+      await wait(420);
+      sound('pop');
+      r.kick(14);
+      say(r, flat ? 'down' : 'idle', 'panic');
+      pop('HUH?!', top(r, 0.9), '#9fc4ff');
+      await wait(SHOW.wake - 440);
+    },
+    // Turn to the nearest spoons and forks, wave, and turn back.
+    async wave(_ev, r) {
+      const flat = r.action === 'down';
+      const s = r.root.position.x > 0 ? 1 : -1;
+      const from = r.root.rotation.y;
+      const side = s * Math.PI / 2;
+      const to = flat ? from : side + Math.round((from - side) / (Math.PI * 2)) * Math.PI * 2; // the short way round
+      closeUp(r, SHOW.wave, { side: s * 2.2, far: 2.1, look: 0.7, height: 1.2 });
+      await tween(260, (t) => (r.root.rotation.y = lerp(from, to, smooth(t))));
+      say(r, flat ? 'down' : 'cheer', 'joy');
+      sound('cheer');
+      cheer(1);
+      fx.confetti(V(s * 2.8, 0.3, r.root.position.z), 24, 5, 0.02, 3);
+      await wait(1000);
+      say(r, flat ? 'down' : 'idle', 'smug');
+      await tween(260, (t) => (r.root.rotation.y = lerp(to, from, smooth(t))));
+      r.root.rotation.y = from;
+      await wait(SHOW.wave - 1580);
     },
     async stuck(ev, r) {
       sound('squelch');

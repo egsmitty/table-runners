@@ -29,10 +29,10 @@ const SLIP_PAY = [
 const kicked = (r) => r.racers.filter((x) => x.out).length;
 // Two of these are drawn for each race.
 export const SIDE = {
-  smash: { test: (r) => kicked(r) >= 1, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [8, 0], bold: [12, -2] } },
-  clean: { test: (r) => r.clean, yes: { safe: [5, 0], bold: [7, -3] }, no: { safe: [5, 0], bold: [9, -3] } },
+  smash: { test: (r) => kicked(r) >= 1, yes: { safe: [4, 0], bold: [5, -3] }, no: { safe: [9, 0], bold: [14, -2] } },
+  clean: { test: (r) => r.clean, yes: { safe: [5, 0], bold: [8, -3] }, no: { safe: [5, 0], bold: [8, -3] } },
   slip: { test: (r) => r.slipped, yes: { safe: [6, 0], bold: [8, -2] }, no: { safe: [5, 0], bold: [8, -3] } },
-  dinner: { test: (r) => r.rushed, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [5, 0], bold: [7, -3] } },
+  dinner: { test: (r) => r.rushed, yes: { safe: [6, 0], bold: [8, -2] }, no: { safe: [5, 0], bold: [8, -3] } },
 };
 
 export function shuffle(list, rnd = randomInt) {
@@ -49,10 +49,11 @@ function pantry() {
   // Only a few mishaps, so that about one racer falls off per race.
   const clumsy = randomInt(RUNNERS);
   const giddy = randomInt(RUNNERS);
+  const quiet = shuffle(['nap', 'nap', 'wave']); // and for the other three something harmless
   const veer = (r) => ({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
   SLOTS.forEach((r) => {
     for (const n of [1, 1, 2, 2, 3, 3]) cards.push({ k: 'go', r, n });
-    cards.push(veer(r), r === clumsy ? { k: 'trip', r } : { k: 'go', r, n: 1 }, r === giddy ? { k: 'turn', r } : randomInt(2) ? veer(r) : { k: 'go', r, n: 2 });
+    cards.push(veer(r), { k: r === clumsy ? 'trip' : quiet.pop(), r }, r === giddy ? { k: 'turn', r } : randomInt(2) ? veer(r) : { k: 'go', r, n: 2 });
   });
   const wilds = ['cat', 'cat', 'bell', 'bell', 'gravy', 'gravy', 'rocket', 'rocket', 'baguette', 'encore', 'encore', 'lazy', randomInt(2) ? 'yank' : 'lazy', randomInt(2) ? 'trade' : 'encore', 'lazy'].map((k) => ({ k }));
   return { cards: shuffle(cards), wilds: shuffle(wilds) };
@@ -62,7 +63,7 @@ function pantry() {
 
 export function newRace(deck, rnd = randomInt) {
   return {
-    racers: SLOTS.map((i) => ({ lane: i + 1, y: 0, dir: 1, down: false, stuck: 0, wrap: false, out: 0, place: 0 })),
+    racers: SLOTS.map((i) => ({ lane: i + 1, y: 0, dir: 1, down: false, stuck: 0, nap: false, wrap: false, out: 0, place: 0 })),
     all: deck, deck: shuffle(deck, rnd), lap: 1, cardLap: 1, skipped: 0, last: null, gravy: [], placed: 0, falls: 0,
     slipped: false, rushed: false, clean: false, served: false, over: false, seq: 0, flips: 0, card: null, events: [],
   };
@@ -335,14 +336,21 @@ export function flip(race, rnd = randomInt) {
     spare(race, near.filter((i) => race.racers[i].stuck).map((i) => ({ i, why: 'honey' })));
   } else if (!running(x)) race.events.push({ e: 'dud', i: card.r, why: 'gone' });
   else if (card.k === 'up') {
-    if (x.down || x.stuck || x.dir < 0) race.events.push({ e: 'recover', i: card.r });
-    Object.assign(x, { down: false, stuck: 0, dir: 1 });
+    if (x.down || x.stuck || x.nap || x.dir < 0) race.events.push({ e: 'recover', i: card.r });
+    Object.assign(x, { down: false, stuck: 0, nap: false, dir: 1 });
     step(race, card.r, 0, 1);
     moveClear(race, card.r, 1);
   } else if (x.stuck) {
     x.stuck--;
     race.events.push({ e: 'stuck', i: card.r, left: x.stuck });
-  } else if (card.k === 'trip') topple(race, card.r);
+  } else if (x.nap) {
+    x.nap = false; // slept through it, whatever it was
+    race.events.push({ e: 'wake', i: card.r });
+  } else if (card.k === 'nap') {
+    x.nap = true;
+    race.events.push({ e: 'nap', i: card.r });
+  } else if (card.k === 'wave') race.events.push({ e: 'wave', i: card.r });
+  else if (card.k === 'trip') topple(race, card.r);
   else if (card.k === 'turn') {
     x.dir *= -1;
     race.events.push({ e: 'turn', i: card.r, dir: x.dir });
@@ -534,7 +542,7 @@ export function ready(game, seat) {
 export function formGuide(deck) {
   return SLOTS.map((r) => {
     const mine = deck.filter((c) => c.r === r);
-    return { steps: mine.reduce((n, c) => n + (c.k === 'go' ? c.n : c.k === 'veer' ? 1 : 0), 0), veers: mine.filter((c) => c.k === 'veer').length, mishaps: mine.filter((c) => c.k === 'trip' || c.k === 'turn').length };
+    return { steps: mine.reduce((n, c) => n + (c.k === 'go' ? c.n : c.k === 'veer' ? 1 : 0), 0), veers: mine.filter((c) => c.k === 'veer').length, mishaps: mine.filter((c) => ['trip', 'turn', 'nap', 'wave'].includes(c.k)).length };
   });
 }
 

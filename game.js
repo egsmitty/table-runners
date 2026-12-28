@@ -54,7 +54,7 @@ function pantry() {
     for (const n of [1, 1, 2, 2, 3, 3]) cards.push({ k: 'go', r, n });
     cards.push(veer(r), r === clumsy ? { k: 'trip', r } : { k: 'go', r, n: 1 }, r === giddy ? { k: 'turn', r } : randomInt(2) ? veer(r) : { k: 'go', r, n: 2 });
   });
-  const wilds = ['cat', 'cat', 'bell', 'bell', 'gravy', 'gravy', 'rocket', 'rocket', 'baguette', 'encore', 'encore', 'lazy', randomInt(2) ? 'yank' : 'lazy', 'trade', 'trade'].map((k) => ({ k }));
+  const wilds = ['cat', 'cat', 'bell', 'bell', 'gravy', 'gravy', 'rocket', 'rocket', 'baguette', 'encore', 'encore', 'lazy', randomInt(2) ? 'yank' : 'lazy', randomInt(2) ? 'trade' : 'encore', 'lazy'].map((k) => ({ k }));
   return { cards: shuffle(cards), wilds: shuffle(wilds) };
 }
 

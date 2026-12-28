@@ -275,9 +275,9 @@ export async function createScene(canvas, hooks) {
     if (quality === 0) renderer.render(scene, camera);
     else {
       bloom.strength = room.bloom;
-      Object.assign(lens.uniforms.punch, { value: 0.05 + punch.v });
-      lens.uniforms.speed.value = punch.speed;
-      lens.uniforms.flash.value = calm ? 0 : Math.min(0.85, punch.flash);
+      Object.assign(lens.uniforms.punch, { value: 0.02 + punch.v });
+      lens.uniforms.speed.value = punch.speed * 0.4;
+      lens.uniforms.flash.value = calm ? 0 : Math.min(0.3, punch.flash * 0.4);
       lens.uniforms.time.value = now / 1000;
       composer.render(real);
     }
@@ -375,8 +375,9 @@ export async function createScene(canvas, hooks) {
   }
   function hit(power, p) {
     if (calm) power = 0;
+    power *= 0.45; // a nudge, not an earthquake
     shake = Math.max(shake, power);
-    punch.v = Math.max(punch.v, power * 5);
+    punch.v = Math.max(punch.v, power * 1.5);
     cam.kick = -power * 12;
     if (p) room.wave(p.x, p.z, power * 0.5);
   }
@@ -545,14 +546,6 @@ export async function createScene(canvas, hooks) {
     if (r.index === 1) fx.drops(p, '#ffffff', 6, 5);
     hit(0.06);
   }
-  // Everyone in the way moves along at the same time.
-  const push = (ev) => Promise.all((ev.pushed ?? []).map((p) => {
-    const r = racers[p.i];
-    say(r, 'panic', 'panic');
-    bump(r);
-    return hop(r, at(p.lane, p.y), SHOW.shove, 0.22);
-  }));
-
   /* ---------- Acting it out. Every act takes exactly as long as SHOW says. ---------- */
   const act = {
     async rush() {
@@ -573,15 +566,40 @@ export async function createScene(canvas, hooks) {
     async move(ev, r) {
       say(r, 'run', 'run');
       sound('step');
-      await Promise.all([hop(r, at(ev.lane, ev.y), SHOW.move, 0.1, (t) => t), push(ev)]);
+      await hop(r, at(ev.lane, ev.y), SHOW.move, 0.1, (t) => t);
       if (Math.abs(ev.lane - 2.5) > 2 && ev.lane >= 0 && ev.lane <= 5) r.mood = 'panic';
     },
     async shove(ev, r) {
       sound('bonk');
       say(r, 'panic', 'panic');
       r.kick(-9);
-      if (ev.by !== undefined) bump(r);
-      await Promise.all([hop(r, at(ev.lane, ev.y), SHOW.shove, 0.22), push(ev)]);
+      await hop(r, at(ev.lane, ev.y), SHOW.shove, 0.22);
+    },
+    // Run over: flat on the table, with footprints.
+    async trample(ev, r) {
+      setSticky(r.index, false);
+      bump(r);
+      const over = racers[ev.by];
+      await Promise.all([act.topple(ev, r), hop(over, over.root.position.clone(), 620, 0.75)]);
+    },
+    // Already lying down: a boot off the nearest side, and then the fall.
+    async kick(ev, r) {
+      setSticky(r.index, false);
+      const over = racers[ev.by];
+      const dir = Math.sign(ev.lane - 2.5);
+      say(r, 'panic', 'panic');
+      await tween(380, (t) => (over.pose.rotation.x = -0.4 * Math.sin(t * Math.PI * 0.5)));
+      over.pose.rotation.x = 0;
+      over.kick(8);
+      bump(r);
+      r.air = true;
+      await Promise.all([hop(r, at(ev.lane, ev.y), 620, 1.2), tween(620, (t) => {
+        r.pose.rotation.x = (-Math.PI / 2) * (1 - t);
+        r.pose.rotation.y = dir * Math.PI * 2 * t;
+        r.lift = 0.27 * (1 - t);
+      })]);
+      r.pose.rotation.set(0, 0, 0);
+      r.lift = 0;
     },
     async fall(ev, r) {
       r.live = false;
@@ -695,7 +713,7 @@ export async function createScene(canvas, hooks) {
       say(r, 'panic', 'dizzy');
       const to = heading(ev.dir);
       const from = r.root.rotation.y;
-      await tween(700, (t) => (r.root.rotation.y = from + (to + Math.PI * 4 - from) * smooth(t)));
+      await tween(700, (t) => (r.root.rotation.y = from + (to + Math.PI * 2 - from) * smooth(t)));
       r.root.rotation.y = to;
       pop(ev.dir < 0 ? 'WRONG WAY!' : 'RIGHT WAY!', top(r, 0.9), '#d2a8ff');
       await wait(SHOW.turn - 760);
@@ -708,7 +726,7 @@ export async function createScene(canvas, hooks) {
       pop('SPLOSH!', top(r, 0.6), '#d08a4a');
       const from = r.root.rotation.y;
       await tween(SHOW.slip, (t) => {
-        r.root.rotation.y = from + Math.PI * 6 * smooth(t);
+        r.root.rotation.y = from + Math.PI * 2 * smooth(t);
         r.pose.rotation.z = Math.sin(t * 30) * 0.25 * (1 - t);
       });
       r.root.rotation.y = from;
@@ -820,7 +838,7 @@ export async function createScene(canvas, hooks) {
       punch.speedGoal = 0.8;
       const spray = V(0, 0.9, 0.5).add(from);
       await Promise.all([hop(r, to, 840, 2.6, (t) => t), tween(840, (t) => {
-        r.pose.rotation.x = Math.PI * 4 * smooth(t);
+        r.pose.rotation.x = Math.PI * 2 * smooth(t);
         b.position.z = base.z + t * 1.2;
         fx.puff(top(r, 0.2), { color: '#fff6d8', count: 2, size: 0.16, force: 0.7, life: 0.6 });
         if (t < 0.5) fx.spark(spray, { color: '#ffe9a8', count: 3, force: 5, life: 0.6 });
@@ -924,8 +942,8 @@ export async function createScene(canvas, hooks) {
         plate.position.set(0, 0.06 + lift * 0.35, z);
         plate.scale.setScalar(Math.max(0.01, Math.min(1, lift * 3)));
         live.forEach((r, i) => {
-          // Half a turn plus two more, ending on the mirrored lane.
-          const a = k * Math.PI * 4;
+          // Once round, ending on the mirrored lane.
+          const a = k * Math.PI * 2;
           const x = lerp(from[i].x, to[i].x, k);
           const dz = from[i].z - z;
           const rad = Math.hypot(x, dz) * 1;

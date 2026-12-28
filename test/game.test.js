@@ -7,14 +7,20 @@ import { choosePlant, chooseSlip } from '../bot.js';
 const stacked = (...cards) => ({ ...g.newRace(cards), deck: [...cards].reverse() });
 const run = (race, n) => { for (let i = 0; i < n; i++) g.flip(race); return race; };
 
-test('running into someone shoves them, and the edge is final', () => {
-  const race = stacked({ k: 'veer', r: 0, d: 1 }, { k: 'go', r: 1, n: 1 }, { k: 'veer', r: 1, d: -1 }, { k: 'tilt', d: -1 }, { k: 'tilt', d: -1 });
-  run(race, 2); // 0 stands at lane 2, row 1 ; 1 steps up to lane 2, row 1 and shoves
-  assert.deepEqual([race.racers[0].lane, race.racers[0].y, race.racers[1].y], [2, 2, 1]);
-  run(race, 1);
-  assert.equal(race.racers[1].lane, 1);
-  run(race, 2);
-  assert.ok(race.racers[1].out && !race.racers[0].out);
+test('running over someone knocks them down, and running over them again kicks them off', () => {
+  const race = stacked({ k: 'veer', r: 0, d: 1 }, { k: 'go', r: 1, n: 1 }, { k: 'turn', r: 1 }, { k: 'go', r: 1, n: 1 }, { k: 'cat' });
+  run(race, 2); // 0 stands at lane 2, row 1 ; 1 lands on them and carries on to row 2
+  const [a, b] = race.racers;
+  assert.deepEqual([a.lane, a.y, a.down, b.lane, b.y, b.down], [2, 1, true, 2, 2, false]);
+  run(race, 2); // 1 turns round and comes back
+  assert.ok(a.out && !b.out);
+  assert.deepEqual([b.lane, b.y], [2, 1]);
+  assert.deepEqual(race.events.map((ev) => ev.e), ['move', 'kick', 'fall']);
+});
+
+test('one dash runs over somebody only once, and nobody ever shares a square', () => {
+  const race = run(stacked({ k: 'veer', r: 0, d: 1 }, { k: 'go', r: 1, n: 3 }, { k: 'cat' }), 2);
+  assert.deepEqual([race.racers[0].down, race.racers[0].out, race.racers[1].y], [true, 0, 3]);
 });
 
 test('toppled racers spend a card getting up, and running backwards off the table is out', () => {
@@ -93,6 +99,8 @@ test('the page can replay every event and end up exactly where the rules did', (
       g.flip(race);
       race.events.forEach((ev) => applyEvent(copy, ev));
       copy.forEach((x, i) => assert.deepEqual([x.lane, x.y, x.dir, x.down, x.stuck, Boolean(x.out), x.place], (({ lane, y, dir, down, stuck, out, place }) => [lane, y, dir, down, stuck, Boolean(out), place])(race.racers[i]), JSON.stringify(race.events)));
+      const spots = race.racers.filter((x) => !x.out && !x.place).map((x) => `${x.lane},${x.y}`);
+      assert.equal(new Set(spots).size, spots.length, 'two racers on one square');
       for (const { e } of race.events) assert.ok(e in SHOW, `${e} needs a length`);
     }
     assert.equal(race.events.at(-1).e, 'end');

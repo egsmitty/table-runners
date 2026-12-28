@@ -7,7 +7,7 @@ export const MAX_PLAYERS = 6;
 export const RACES = 3;
 export { LENGTH, RACERS, ranking };
 const DRAWN = 20; // racer cards in each deck
-const WILDS = [5, 7, 9]; // wild cards in each deck: every race is madder than the last
+const WILDS = [4, 5, 6]; // wild cards in each deck: every race is madder than the last
 const LAPS = 2; // times through the deck before dinner is served
 const HAND = 3; // the decks and six hands must fit in the pantry
 export const GADGETS = ['cork', 'pepper', 'switch', 'honey'];
@@ -17,7 +17,7 @@ const SLIP_PAY = [[9, 4, 1, -4], [7, 3, 1, -3], [5, 2, 1, -2]];
 export const SIDE = {
   smash: { win: 3, lose: -2, test: (r) => r.racers.filter((x) => x.out).length >= 2 },
   tidy: { win: 14, lose: -2, test: (r) => r.racers.filter((x) => x.out).length === 0 },
-  slip: { win: 4, lose: -2, test: (r) => r.slipped },
+  slip: { win: 5, lose: -2, test: (r) => r.slipped },
   dinner: { win: 14, lose: -2, test: (r) => r.served },
 };
 
@@ -67,24 +67,40 @@ function settle(race, i, by) {
   }
 }
 
-// Move one square. Anyone in the way is shoved along in the same direction, and the whole row moves as one.
-function step(race, i, dx, dy, shoved = false, by = undefined) {
-  const row = [i];
-  for (;;) {
-    const x = race.racers[row.at(-1)];
-    const next = race.racers.findIndex((o, j) => !row.includes(j) && running(o) && o.lane === x.lane + dx && o.y === x.y + dy);
-    if (next < 0) break;
-    row.push(next);
+// Move one square. Whoever is there gets run over: knocked flat, or kicked off the table if they were already down.
+function step(race, i, dx, dy, shoved = false) {
+  const x = race.racers[i];
+  x.lane += dx;
+  x.y += dy;
+  x.stuck = 0; // being thrown about frees you from honey
+  race.events.push({ e: shoved ? 'shove' : 'move', i, lane: x.lane, y: x.y });
+  settle(race, i);
+  runOver(race, i);
+}
+
+const under = (race, i) => race.racers.findIndex((o, j) => j !== i && running(o) && o.lane === race.racers[i].lane && o.y === race.racers[i].y);
+
+function runOver(race, i) {
+  const j = running(race.racers[i]) ? under(race, i) : -1;
+  if (j < 0) return;
+  const o = race.racers[j];
+  o.stuck = 0;
+  if (o.down) {
+    o.lane = o.lane < LANES / 2 ? -1 : LANES; // off the nearest side
+    race.events.push({ e: 'kick', i: j, by: i, lane: o.lane, y: o.y });
+    settle(race, j, i);
+  } else {
+    o.down = true;
+    race.events.push({ e: 'trample', i: j, by: i });
   }
-  for (const j of row) {
-    const x = race.racers[j];
-    x.lane += dx;
-    x.y += dy;
-    x.stuck = 0; // a good shove also frees you from honey
+}
+
+// Nobody stops on top of somebody: carry on to the first free square, but never off the back edge.
+function moveClear(race, i, dy) {
+  while (running(race.racers[i]) && under(race, i) >= 0) {
+    if (race.racers[i].y + dy < 0) dy = 1;
+    step(race, i, 0, dy, true);
   }
-  const spot = (j) => ({ i: j, lane: race.racers[j].lane, y: race.racers[j].y });
-  race.events.push({ e: shoved ? 'shove' : 'move', ...spot(i), by, pushed: row.slice(1).map(spot) });
-  for (let n = row.length - 1; n >= 0; n--) settle(race, row[n], n ? row[n - 1] : by);
 }
 
 function topple(race, i) {
@@ -120,15 +136,15 @@ function checkSpills(race) {
   }
 }
 
-// Fly over everybody toward the finish, and shove whoever is in the landing spot.
+// Fly over everybody toward the finish, and squash whoever is in the landing spot.
 function leap(race, i, squares, e) {
   const x = race.racers[i];
   const y = Math.min(x.y + squares, LENGTH);
   race.events.push({ e, i, from: { lane: x.lane, y: x.y }, lane: x.lane, y });
-  const blocker = race.racers.findIndex((o, j) => j !== i && running(o) && o.lane === x.lane && o.y === y);
-  if (blocker >= 0) step(race, blocker, 0, 1, true, i);
   Object.assign(x, { y, down: false, stuck: 0 });
   settle(race, i);
+  runOver(race, i);
+  moveClear(race, i, 1);
 }
 
 function tilt(race, d) {
@@ -173,6 +189,7 @@ function gadget(race, kind, i) {
   else if (kind === 'pepper') {
     race.events.push({ e: 'sneeze', i });
     for (let n = 0; n < 2 && running(x); n++) step(race, i, 0, -1, true);
+    moveClear(race, i, -1);
   } else if (kind === 'honey') {
     x.stuck = 2;
     race.events.push({ e: 'honey', i });
@@ -227,12 +244,15 @@ export function flip(race, rnd = randomInt) {
     const lead = byDistance(race)[0];
     race.events.push({ e: 'cat', i: lead, lane: race.racers[lead].lane, y: race.racers[lead].y });
     for (let n = 0; n < 2 && running(race.racers[lead]); n++) step(race, lead, 0, -1, true);
+    moveClear(race, lead, -1);
   } else if (card.k === 'bell') {
     race.events.push({ e: 'bell' });
     spare(race, byDistance(race).filter((i) => race.racers[i].down || race.racers[i].stuck).map((i) => ({ i, why: race.racers[i].down ? 'down' : 'honey' })));
     for (const i of byDistance(race)) {
       const o = race.racers[i];
-      if (running(o) && !o.down && !o.stuck) step(race, i, 0, o.dir);
+      if (!running(o) || o.down || o.stuck) continue;
+      step(race, i, 0, o.dir);
+      moveClear(race, i, o.dir);
     }
   } else if (card.k === 'tilt') tilt(race, card.d);
   else if (card.k === 'gravy' || card.k === 'jelly') spill(race, card.k, 3, rnd);
@@ -257,8 +277,13 @@ export function flip(race, rnd = randomInt) {
   } else if (card.k === 'turn') {
     x.dir *= -1;
     race.events.push({ e: 'turn', i: card.r, dir: x.dir });
-  } else if (card.k === 'veer') step(race, card.r, card.d, x.dir);
-  else for (let n = card.n + race.lap - 1; n > 0 && running(x); n--) step(race, card.r, 0, x.dir); // sugar rush: one more square
+  } else if (card.k === 'veer') {
+    step(race, card.r, card.d, x.dir);
+    moveClear(race, card.r, x.dir);
+  } else {
+    for (let n = card.n + race.lap - 1; n > 0 && running(x); n--) step(race, card.r, 0, x.dir); // sugar rush: one more square
+    moveClear(race, card.r, x.dir);
+  }
   finishStep(race);
 }
 

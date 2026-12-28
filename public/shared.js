@@ -8,7 +8,7 @@ export const REVEAL = 1500;
 export const STUNT = 2000; // a gadget or a thump: who did it, and to whom
 const REST = 350;
 export const SHOW = {
-  move: 300, shove: 300, fall: 3200, finish: 1900, topple: 1200, rise: 1000, turn: 1100, slip: 700, dud: 900, stuck: 1100,
+  move: 300, shove: 300, trample: 1200, kick: 1100, fall: 3200, finish: 1900, topple: 1200, rise: 1000, turn: 1100, slip: 700, dud: 900, stuck: 1100,
   bell: 900, gravy: 320, jelly: 320, bounce: 720, tilt: 950, slide: 0, cat: 1700, rush: 2300,
   cork: 1700, sneeze: 1500, swap: 1900, honey: 1200, lazy: 1500, yank: 1700, fizzle: 1100, spared: 1100, end: 2600,
 };
@@ -31,9 +31,9 @@ export function applyEvent(racers, ev) {
   const x = racers[ev.i];
   const put = (o, to) => Object.assign(o, { lane: to.lane, y: to.y });
   const acts = {
-    move() {
-      for (const p of [ev, ...(ev.pushed ?? [])]) Object.assign(put(racers[p.i], p), { stuck: 0 });
-    },
+    move: () => Object.assign(put(x, ev), { stuck: 0 }),
+    trample: () => Object.assign(x, { down: true, stuck: 0 }),
+    kick: () => Object.assign(put(x, ev), { stuck: 0 }),
     fall: () => (x.out ||= 1 + racers.filter((o) => o.out).length),
     finish: () => (x.place = ev.place),
     topple: () => (x.down = true),

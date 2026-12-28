@@ -222,17 +222,16 @@ const scene = await createScene($('view'), {
     const n = NAMES[ev.i];
     const by = NAMES[ev.by];
     const c = race.card ?? {};
-    const pushed = (ev.pushed ?? []).map((p) => NAMES[p.i]).join(' and ');
     const why = { honey: 'stuck in honey', down: 'lying down', blocked: 'blocked by a neighbour' };
-    const fell = by ? `${by} knocks ${n} off the table!`
+    const fell = by ? `${by} kicks ${n} off the table!`
       : c.k === 'thump' ? `${cause} thump knocks ${n} off the table!`
       : c.k === 'pepper' ? `${n} sneezes right off the back of the table!`
       : c.k === 'cat' ? `The cat knocks ${n} off the table!`
       : c.k === 'tilt' ? `${n} slides off the table!`
       : ev.edge === 'back' ? `${n} runs off the back of the table!` : `${n} steps off the side of the table!`;
     const lines = {
-      move: pushed && [`${n} bumps ${pushed}!`, 'Whoever is in the way gets pushed along.'],
-      shove: pushed && [`${n} bumps ${pushed}!`, 'Whoever is in the way gets pushed along.'],
+      trample: [`${by} runs over ${n}!`, `${n} is down. Run over again before getting up, and they are kicked off.`, 'down'],
+      kick: [`${by} kicks ${n}!`, `${n} was already lying down.`, 'out'],
       fall: [fell.charAt(0).toUpperCase() + fell.slice(1), `${n} is OUT and cannot come back.`, 'out'],
       finish: [`${n} finishes ${['first', 'second', 'third'][ev.place - 1]}!`, ev.place < 3 ? `${3 - ev.place} more to finish.` : '', 'good'],
       slip: [`${n} slips in the gravy!`, '', 'down'],
@@ -259,7 +258,7 @@ const scene = await createScene($('view'), {
     const voice = {
       fall: [lineFor(pick(['falla', 'fallb']), ev.i), 2, 2500], finish: [lineFor(`finish${ev.place}`, ev.i), 2, 2500], rush: ['rush', 2],
       end: ev.why !== 'three' && [ev.why === 'served' ? 'served' : 'nobody', 1, 2600], turn: [lineFor(ev.dir < 0 ? 'back' : 'front', ev.i)], rise: [lineFor('rise', ev.i), 0],
-      gravy: race.events[0] === ev && ['gravy', 0], jelly: race.events[0] === ev && ['jelly', 0], tilt: c.k !== 'thump' && ['tilt'], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
+      gravy: race.events[0] === ev && ['gravy', 0], jelly: race.events[0] === ev && ['jelly', 0], tilt: c.k !== 'thump' && ['tilt'], trample: [lineFor('topple', ev.i)], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
     }[ev.e] ?? (['slip', 'bounce', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'fizzle'].includes(ev.e) ? [ev.e] : null);
     if (voice) announce(...voice);
   },
@@ -473,7 +472,7 @@ function render() {
   const night = phase === 'lobby' ? 0 : state.raceNo - 1;
   scene.setTheme(night);
   setSong(racing ? ['supper', 'storm', 'disco'][night] : 'lounge');
-  setBoost(racing && told?.lap > 1 ? 26 : 0);
+  setBoost(racing && told?.lap > 1 ? 12 : 0);
   if (phase !== 'bet') scene.focus(null);
   if (racing) return drawBoard(), raceView();
   ({ lobby: lobbyView, bet: betView, plant: plantView, payout: payoutView, final: finalView })[phase]();

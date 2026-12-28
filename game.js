@@ -31,7 +31,7 @@ const kicked = (r) => r.racers.filter((x) => x.out).length;
 export const SIDE = {
   smash: { test: (r) => kicked(r) >= 1, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [8, 0], bold: [12, -2] } },
   clean: { test: (r) => r.clean, yes: { safe: [5, 0], bold: [7, -3] }, no: { safe: [5, 0], bold: [9, -3] } },
-  slip: { test: (r) => r.slipped, yes: { safe: [8, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
+  slip: { test: (r) => r.slipped, yes: { safe: [6, 0], bold: [8, -2] }, no: { safe: [5, 0], bold: [8, -3] } },
   dinner: { test: (r) => r.rushed, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [5, 0], bold: [7, -3] } },
 };
 
@@ -206,7 +206,11 @@ function spill(race, count, rnd) {
     const taken = race.gravy.some((g) => g.lane === lane && g.y === y) || race.racers.some((o) => running(o) && o.lane === lane && o.y === y);
     if (!taken) spots.push({ lane, y });
   }
-  for (const g of shuffle(spots, rnd).slice(0, count)) {
+  // Two on the final stretch, in somebody's lane, or hardly anyone would ever step in it.
+  const mixed = shuffle(spots, rnd);
+  const late = mixed.filter((g) => g.y >= LENGTH - 5 && race.racers.some((o) => running(o) && o.lane === g.lane && o.y < g.y)).slice(0, 2);
+  const rest = mixed.filter((g) => !late.includes(g));
+  for (const g of [...late, ...rest].slice(0, count)) {
     race.gravy.push(g);
     race.events.push({ e: 'gravy', ...g });
   }

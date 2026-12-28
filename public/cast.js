@@ -2,15 +2,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const COLORS = ['#2f78c9', '#46a34a', '#ec4f93', '#f5a70f'];
-const WHO = ['teapot', 'cactus', 'toaster', 'duck'];
+import { CAST } from './shared.js';
+
+const WHO = ['teapot', 'cactus', 'toaster', 'duck', 'gumball', 'carton', 'aubergine', 'clock', 'gingerbread', 'moka', 'avocado', 'pumpkin'];
 // How each of them runs: steps per second, bounce, side-to-side waddle, forward lean, arm carriage.
 const STYLE = [
-  { pace: 15, hop: 0.05, waddle: 0.2, lean: 0.1, spread: 0.9, swing: 0.5 },
-  { pace: 19, hop: 0.09, waddle: 0.08, lean: 0.2, spread: 0.6, swing: 0.5 },
-  { pace: 23, hop: 0.03, waddle: 0.06, lean: 0.32, spread: 0.35, swing: 1.2 },
-  { pace: 17, hop: 0.06, waddle: 0.26, lean: 0.12, spread: 1, swing: 0.6 },
-];
+  [15, 0.05, 0.2, 0.1, 0.9, 0.5], [19, 0.09, 0.08, 0.2, 0.6, 0.5], [23, 0.03, 0.06, 0.32, 0.35, 1.2], [17, 0.06, 0.26, 0.12, 1, 0.6],
+  [18, 0.07, 0.16, 0.12, 0.8, 0.7], [16, 0.08, 0.12, 0.05, 0.4, 0.9], [14, 0.05, 0.22, -0.06, 0.7, 0.5], [22, 0.05, 0.14, 0.2, 0.6, 1],
+  [20, 0.1, 0.1, 0.22, 0.5, 1.2], [26, 0.03, 0.05, 0.3, 0.4, 1.1], [16, 0.08, 0.2, 0.08, 0.9, 0.7], [13, 0.09, 0.28, 0.1, 1, 0.5],
+].map(([pace, hop, waddle, lean, spread, swing]) => ({ pace, hop, waddle, lean, spread, swing }));
+const MOUTH = [0.02, 0.02, 0.055, 0, 0.02, 0.055, 0.03, 0.02, 0.03, 0.01, 0.055, 0.02]; // how far the mouth has to stand out from the body
+const BACK = [0.3, 0.3, 0.26, 0.3, 0.24, 0.24, 0.32, 0.18, 0.15, 0.24, 0.23, 0.38];
+const SCARF = ['#ffd34d', '#ff5d5d', '#5fe0d0', '#7c5cff', '#ffe27a', '#ff6fa3', '#f5c542', '#ff8a5c', '#5fc9ff', '#ff5d5d', '#ff8fc0', '#5fa8ff'];
 // lid: how far the eyelids are turned down. -1.2 is wide open, 0 is half shut, 1.4 is closed.
 const MOOD = {
   calm: { lid: -0.85, tilt: -0.12, raise: 0, smile: 1, open: 0, pupil: 1 },
@@ -97,8 +100,9 @@ class Scarf {
 export class Racer {
   constructor(i) {
     const who = WHO[i];
-    this.index = i;
-    this.style = STYLE[i];
+    this.who = i;
+    this.index = 0; // their place in this race's line-up
+    Object.assign(this, { name: CAST[i].name, color: CAST[i].color, style: STYLE[i] });
     this.root = new THREE.Group(); // where they are and which way they face
     this.pose = new THREE.Group(); // toppling and tumbling
     this.squash = new THREE.Group();
@@ -111,7 +115,7 @@ export class Racer {
     this.p = { model };
     for (const n of ['body', 'face', 'smile', 'open', 'lid', 'flower', 'toastA', 'toastB']) this.p[n] = part(n);
     this.sides = [['L', 1], ['R', -1]].map(([n, s]) => ({ s, ...Object.fromEntries(['leg', 'knee', 'arm', 'elbow', 'hand', 'eye', 'pupil', 'lid', 'brow'].map((k) => [k, part(k + n)])) }));
-    for (const m of [this.p.smile, this.p.open]) m.position.z += [0.02, 0.02, 0.055, 0][i];
+    for (const m of [this.p.smile, this.p.open]) m.position.z += MOUTH[i];
     this.browY = this.sides[0].brow.position.y;
     this.bodyY = this.p.body.position.y;
     this.toastY = this.p.toastA?.position.y;
@@ -128,7 +132,7 @@ export class Racer {
     this.nextBlink = 1500 + Math.random() * 3000;
     this.last = new THREE.Vector3();
     this.vel = new THREE.Vector3();
-    this.scarf = new Scarf(['#ffd34d', '#ff5d5d', '#5fe0d0', '#7c5cff'][i]);
+    this.scarf = new Scarf(SCARF[i]);
     this.halo = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 8, 32), new THREE.MeshBasicMaterial({ color: '#ffe89a' }));
     this.halo.rotation.x = Math.PI / 2;
     this.halo.position.y = 1.35;
@@ -206,7 +210,7 @@ export class Racer {
         knee.rotation.x = running ? Math.max(0, lag) * 1.35 : act === 'panic' ? 0.4 : 0;
       }
       const flail = act === 'panic' ? Math.sin(this.phase * 1.1 + side) * 0.7 : act === 'cheer' ? Math.sin(this.phase * 2 + side) * 0.25 : act === 'ghost' ? Math.sin(now / 300) * 0.3 : 0;
-      if (this.index === 1) {
+      if (this.who === 1) {
         arm.rotation.set(running ? -beat * 0.6 : 0, 0, side * ((spread - 0.4) * 0.28 + flail * 0.4 + Math.sin(now / 700 + side) * 0.04));
         elbow.rotation.z = side * (-0.1 + flail * 0.5);
       } else {
@@ -217,7 +221,7 @@ export class Racer {
       }
     }
 
-    // Loose parts: lid, captain's hat, flower and toast all lag behind the body.
+    // Loose parts: lids, hats, flower and toast all lag behind the body.
     s.extra.target = running ? step * 0.06 : act === 'panic' ? 0.12 + step * 0.05 : 0;
     s.side.target = -THREE.MathUtils.clamp(this.vel.x * 0.06, -0.4, 0.4) + (running ? wave * 0.1 : 0);
     const extra = s.extra.step(dt);
@@ -275,7 +279,7 @@ export class Racer {
     } else {
       const h = this.root.rotation.y;
       const back = new THREE.Vector3(-Math.sin(h), 0, -Math.cos(h));
-      const anchor = p.body.localToWorld(new THREE.Vector3(0, 0.12, this.index === 2 ? -0.26 : -0.3));
+      const anchor = p.body.localToWorld(new THREE.Vector3(0, 0.12, -BACK[this.who]));
       this.scarf.step(anchor, back, now, Math.min(dt, 0.033));
     }
   }

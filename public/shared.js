@@ -1,7 +1,22 @@
 // Used by both the server and the page, so the clock and the show always agree.
 export const LANES = 6;
 export const LENGTH = 11; // reach this row and you are over the finish line
-export const RACERS = ['Dame Dribble', 'Prickly Keith', 'Popsworth', 'Admiral Squeak'];
+export const RUNNERS = 4; // dealt at random from the cast, for a whole game
+export const MULT = [1, 1, 2]; // what each race pays
+export const CAST = [
+  ['Dame Dribble', 'Dribble', '#2f78c9', 'Full of tea and opinions'],
+  ['Prickly Keith', 'Keith', '#46a34a', 'Hugs at your own risk'],
+  ['Popsworth', 'Popsworth', '#ec4f93', 'Two slots, no brakes'],
+  ['Admiral Squeak', 'Squeak', '#f5a70f', 'Commands a very small bath'],
+  ['Gumdrop Gus', 'Gus', '#d9302c', 'Two pence a go, no refunds'],
+  ['Curdle Carl', 'Carl', '#3fa3da', 'Best before last Tuesday'],
+  ['Count Aubergine', 'Aubergine', '#7440b0', 'Purple, posh, slightly bruised'],
+  ['Tick-Tock Tess', 'Tess', '#14928a', 'Never late, always loud'],
+  ['Ginger Bert', 'Bert', '#9c5a26', 'Run, run, as fast as you can'],
+  ['Enzo Espresso', 'Enzo', '#56617a', 'Has not slept since March'],
+  ['Ava Cado', 'Ava', '#86a51e', 'Ripe for eleven minutes'],
+  ['Gourdon', 'Gourdon', '#f0641e', 'Big, round, hollow inside'],
+].map(([name, short, color, about]) => ({ name, short, color, about }));
 
 // How long each thing takes on screen, in milliseconds. First everyone gets to read the card.
 export const REVEAL = 1500;
@@ -18,7 +33,7 @@ export const showTime = ({ events, card }) => events.reduce((ms, { e }) => ms + 
 // Before a race: the title, everybody's entrance (first race only), and 3, 2, 1.
 export const TITLE = [3300, 4000, 4000];
 export const ENTRANCE = 3100;
-export const introTime = (raceNo) => TITLE[raceNo - 1] + (raceNo === 1 ? RACERS.length * ENTRANCE : 0) + 2800;
+export const introTime = (raceNo) => TITLE[raceNo - 1] + (raceNo === 1 ? RUNNERS * ENTRANCE : 0) + 2800;
 
 // Best to worst: finishers, then whoever is still on the table by distance, then the last to fall.
 export function ranking({ racers }) {

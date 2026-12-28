@@ -2,8 +2,8 @@
 import { audio, muted } from './sound.js';
 
 const perRacer = ['intro', 'falla', 'fallb', 'finish1', 'finish2', 'finish3', 'topple', 'rise', 'back', 'front', 'slip', 'bounce', 'cork', 'sneeze', 'honey', 'cat', 'lead', 'swap'];
-const SHARED = ['bell', 'rush', 'lazy', 'yank', 'tilt', 'thump', 'gravy', 'jelly', 'fizzle', 'race1', 'race2', 'race3', 'three', 'two', 'one', 'go', 'last5', 'served', 'nobody', 'sneak', 'bet', 'yourturn', 'champion'];
-// 'finish1' for racer 2 is stored as finish21, and 'falla' as fall2a.
+const SHARED = ['bell', 'rush', 'lazy', 'yank', 'tilt', 'thump', 'gravy', 'jelly', 'fizzle', 'race1', 'race2', 'race3', 'three', 'two', 'one', 'go', 'last5', 'served', 'nobody', 'sneak', 'bet', 'yourturn', 'champion', 'meddle', 'meddled'];
+// `r` is who they are, 0 to 11. 'finish1' for racer 2 is stored as finish21, and 'falla' as fall2a.
 export const lineFor = (what, r) => (/^(finish|fall)/.test(what) ? what.replace(/(.)$/, `${r}$1`) : `${what}${r}`);
 
 let on = localStorage.getItem('announcer') !== '0';
@@ -23,11 +23,13 @@ function clip(name) {
 }
 
 // Fetch everything once sound is allowed, a few at a time, so that lines start on cue.
-let warmed = false;
+let cast = [];
+export function prepare(who) {
+  cast = who;
+  if (audio()) warm();
+}
 async function warm() {
-  if (warmed) return;
-  warmed = true;
-  const names = [...SHARED, ...perRacer.flatMap((w) => [0, 1, 2, 3].map((r) => lineFor(w, r)))];
+  const names = [...SHARED, ...perRacer.flatMap((w) => cast.map((r) => lineFor(w, r)))].filter((n) => !clips.has(n));
   await Promise.all([0, 1, 2, 3].map(async () => {
     while (names.length) await clip(names.shift());
   }));

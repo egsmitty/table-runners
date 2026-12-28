@@ -44,6 +44,7 @@ test('thumping while the deck waits to be shuffled is safe', () => {
   const game = newGame(2);
   game.phase = 'race';
   game.race = run(stacked({ k: 'trip', r: 0 }), 1);
+  game.meddling = { slots: 2, passed: [] };
   assert.equal(game.race.deck, null);
   assert.equal(g.thump(game, 0, 1), null);
   assert.ok(g.thump(game, 0, 1), 'only once');
@@ -59,24 +60,63 @@ test('gadgets: cork, pepper, honey and the switch', () => {
   assert.ok(g.fire(game, 0, 0), 'not before the first card');
   game.race = stacked(...Array.from({ length: 9 }, () => ({ k: 'go', r: 3, n: 1 })));
   const { racers } = game.race;
-  game.race.seq = 1;
+  const open = () => (game.meddling = { slots: 2, passed: [] });
+  open();
   ['cork', 'pepper', 'honey', 'switch'].forEach((k, i) => (game.players[i].gadget = k));
   assert.equal(g.fire(game, 0, 0), null);
   assert.ok(g.fire(game, 0, 0), 'one each');
   g.advance(game);
   assert.equal(racers[0].y, 3);
+  assert.ok(g.fire(game, 1, 0), 'only when the race stops for it');
+  open();
   g.fire(game, 1, 0);
   g.advance(game);
   assert.equal(racers[0].y, 1);
+  open();
   g.fire(game, 2, 3);
   g.advance(game);
   run(game.race, 2);
   assert.equal(racers[3].y, 0, 'honey eats two cards');
   run(game.race, 1);
   assert.equal(racers[3].y, 1);
+  open();
   g.fire(game, 3, 1); // swaps with the racer just ahead, here Admiral Squeak
   g.advance(game);
   assert.deepEqual([racers[1].y, racers[1].lane, racers[3].lane], [1, 4, 2]);
+});
+
+test('the race stops twice for meddling, two at a time', () => {
+  const game = newGame(4);
+  for (let i = 0; i < 4; i++) g.plant(game, i, 0);
+  while (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market)[0].id);
+  game.race = stacked(...Array.from({ length: 40 }, () => ({ k: 'turn', r: 0 })));
+  const stops = [];
+  for (let i = 1; i <= 25; i++) {
+    g.advance(game);
+    if (game.meddling) stops.push(i);
+  }
+  assert.deepEqual(stops, [7, 18]);
+  game.meddling = { slots: 2, passed: [] };
+  assert.equal(g.fire(game, 0, 1), null);
+  assert.ok(g.thump(game, 0, 1), 'once each');
+  assert.equal(g.pass(game, 1), null);
+  assert.equal(g.fire(game, 2, 1), null);
+  assert.equal(game.meddling, null);
+  assert.ok(g.fire(game, 3, 1), 'the places are taken');
+});
+
+test('four of the twelve run, the same four all evening', () => {
+  const game = newGame(2);
+  const cast = [...game.cast];
+  assert.equal(new Set(cast).size, 4);
+  assert.ok(cast.every((who) => who >= 0 && who < 12));
+  while (game.phase !== 'final') {
+    assert.deepEqual(game.cast, cast);
+    if (game.phase === 'plant') game.players.forEach((_, i) => g.plant(game, i, 0));
+    else if (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market)[0].id);
+    else if (game.phase === 'race') g.advance(game);
+    else game.players.forEach((_, i) => g.ready(game, i));
+  }
 });
 
 test('jelly bounces, honey survives a tilt, and the second lap is a sugar rush', () => {

@@ -1,5 +1,6 @@
 """Builds the cast of Table Runners in Blender and exports it for the game.
 Run: blender --background --factory-startup --python art/build_models.py -- <out.glb> <preview folder>
+Then shrink it: npx @gltf-transform/cli quantize <out.glb> <out.glb>
 Characters face -Y here, which becomes +Z in the game. Moving parts hang under named empties."""
 import bpy, math, sys, os
 from mathutils import Vector
@@ -28,6 +29,10 @@ M = dict(
     petal=mat('petal', '#ff6fa3', .45), pink=mat('pink', '#ec4f93', .15, coat=1), steel=mat('steel', '#dfe5ea', .16, 1),
     crust=mat('crust', '#a35f28', .9), bread=mat('bread', '#f3cb8a', .95), duck=mat('duck', '#ffd02e', .22, coat=1), duckwing=mat('duckwing', '#ffb91a', .25, coat=1),
     beak=mat('beak', '#ff7a1a', .25, coat=1), lidblue=mat('lidblue', '#1f569b', .5), lidpink=mat('lidpink', '#b92f70', .5), lidduck=mat('lidduck', '#e8980f', .5), navy=mat('navy', '#22335f', .7), fur=mat('fur', '#7f8296', .95), pale=mat('pale', '#efeaf0', .95),
+    red=mat('red', '#d9302c', .15, coat=1), lidred=mat('lidred', '#93201f', .5), globe=mat('globe', '#dff3f7', .06, coat=1), carton=mat('carton', '#fbfaf4', .45), sky=mat('sky', '#58b7e8', .4), lidsky=mat('lidsky', '#2f83b3', .5),
+    plum=mat('plum', '#7440b0', .1, coat=1), lidplum=mat('lidplum', '#4b2478', .5), teal=mat('teal', '#17a398', .15, coat=1), lidteal=mat('lidteal', '#0d6b65', .5), ginger=mat('ginger', '#b06a30', .85), lidginger=mat('lidginger', '#7a4218', .8), icing=mat('icing', '#fffaf2', .5),
+    iron=mat('iron', '#8d9bb8', .3, .3, coat=.6), lidiron=mat('lidiron', '#2d3444', .5), avoskin=mat('avoskin', '#3f6b22', .75), avoflesh=mat('avoflesh', '#d3e36c', .5), lidavo=mat('lidavo', '#7f9c25', .5), pit=mat('pit', '#7a4522', .25, coat=.6),
+    pumpkin=mat('pumpkin', '#f0641e', .35, coat=.3), lidpumpkin=mat('lidpumpkin', '#a83c0c', .5),
     nose=mat('nose', '#f08a9c', .4), cateye=mat('cateye', '#c9f043', .1, coat=1, glow=.4))
 
 def link(o, parent, m=None, smooth=True):
@@ -211,6 +216,91 @@ def duck():
     op = bpy.data.objects[w + '_open']; op.location = (0, -.15, -.185)
     ball(op, 'beak', (0, .02, -.035), (.1, .07, .045), 20)
     limbs(r, b, w, .13, (.31, -.12, .3), 'beak')
+# ---------- Gumdrop Gus, a gumball machine ----------
+def gumball():
+    w = 'gumball'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    lathe(b, 'red', smooth_profile([(0, 0), (.25, 0), (.28, .04), (.22, .12), (.17, .17), (.2, .22), (.23, .25), (0, .26)], 4)); ring(b, 'gold', (0, 0, .235), .225, .02)
+    ball(b, 'globe', (0, 0, .5), (.315, .315, .3), 36)
+    cols = ['blue', 'pink', 'gold', 'green', 'beak', 'plum', 'white']
+    for i in range(64):  # sweets all round, but not in his face
+        z = 1 - 2 * (i + .5) / 64; a = i * 2.39996; q = math.sqrt(1 - z * z); v = Vector((q * math.cos(a), q * math.sin(a), z))
+        if v.y < -.42 or z > .86 or z < -.8: continue
+        ball(b, cols[i % 7], (v.x * .278, v.y * .278, .5 + v.z * .265), .052, 12)
+    c = empty(w + '_lid', b, (0, 0, .755)); lathe(c, 'red', smooth_profile([(.2, -.01), (.21, .02), (.15, .07), (.05, .095), (0, .098)], 4)); ball(c, 'gold', (0, 0, .12), .042, 16)
+    box(b, 'gold', (0, -.225, .1), (.11, .05, .08), .015, 2); ball(b, 'ink', (0, -.253, .1), (.03, .012, .022), 12)
+    face(b, w, (0, -.26, .55), .11, .088, 'lidred', .04); limbs(r, b, w, .12, (.27, -.04, .22), 'red')
+# ---------- Curdle Carl, a milk carton ----------
+def carton():
+    w = 'carton'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    box(b, 'carton', (0, 0, .25), (.5, .42, .5), .03); box(b, 'sky', (0, 0, .07), (.512, .432, .14), .03)
+    vs = [(-.245, -.205, 0), (.245, -.205, 0), (.245, .205, 0), (-.245, .205, 0), (-.245, 0, .2), (.245, 0, .2)]
+    c = empty(w + '_lid', b, (0, 0, .49)); me = bpy.data.meshes.new('roof'); me.from_pydata(vs, [], [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4), (3, 2, 1, 0)]); o = bpy.data.objects.new('roof', me); C.collection.objects.link(o); link(o, c, 'sky', False)
+    box(c, 'carton', (0, 0, .225), (.5, .04, .09), .01, 2); k = lathe(c, 'red', [(0, .05), (.055, .05), (.062, .04), (.062, 0), (0, 0)], 20); k.location = (.1, -.115, .1); k.rotation_euler.x = .77
+    for x, z, q in ((.262, .3, .07), (.262, .2, .045), (-.262, .33, .06), (-.262, .22, .08)): ball(b, 'ink', (x * .955, .02, z), (.006, q, q * .8), 14)
+    face(b, w, (0, -.195, .37), .105, .086, 'lidsky'); limbs(r, b, w, .12, (.26, -.03, .24), 'sky')
+# ---------- Count Aubergine ----------
+def aubergine():
+    w = 'aubergine'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    lathe(b, 'plum', smooth_profile([(0, 0), (.2, .02), (.32, .14), (.34, .28), (.27, .46), (.2, .6), (.15, .72), (0, .76)]))
+    c = empty(w + '_lid', b, (0, 0, .7)); lathe(c, 'dark', smooth_profile([(.165, -.02), (.15, .05), (.08, .085), (0, .09)], 4)); tube(c, 'dark', [(0, 0, .07), (.01, 0, .14), (.06, 0, .19)], .032, [1.2, .9, 1.1])
+    for i in range(6): a = i * pi / 3; k = ball(c, 'dark', (math.cos(a) * .165, math.sin(a) * .165, -.045), (.06, .022, .075), 14); k.rotation_euler = (0, 0, a + pi / 2)
+    for s in (1, -1): tube(b, 'ink', [(s * .02, -.305, .1), (s * .09, -.3, .135), (s * .1, -.3, .07)], .024, [.5, 1.4, 1.2])  # a bow tie
+    ball(b, 'gold', (0, -.315, .102), .028, 12)
+    face(b, w, (0, -.265, .43), .102, .086, 'lidplum', -.12); limbs(r, b, w, .12, (.31, -.04, .24), 'ink')
+# ---------- Tick-Tock Tess, an alarm clock ----------
+def clock():
+    w = 'clock'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    k = lathe(b, 'teal', smooth_profile([(0, -.13), (.3, -.13), (.34, -.09), (.345, .09), (.3, .14), (0, .16)], 4)); k.location.z = .34; k.rotation_euler.x = -pi / 2
+    k = lathe(b, 'cream', [(0, -.012), (.285, -.012), (.285, .02)]); k.location = (0, -.135, .34); k.rotation_euler.x = -pi / 2
+    ring(b, 'gold', (0, -.135, .34), .295, .022, (pi / 2, 0, 0))
+    for i in range(12): a = i * pi / 6; ball(b, 'ink', (math.sin(a) * .25, -.148, .34 + math.cos(a) * .25), .017 if i % 3 else .026, 10)
+    c = empty(w + '_lid', b, (0, 0, .66))
+    for s in (1, -1): k = lathe(c, 'gold', smooth_profile([(.12, 0), (.115, .05), (.07, .1), (0, .115)], 4), 28); k.location = (s * .16, 0, -.01); k.rotation_euler.y = s * .5; tube(b, 'gold', [(s * .1, 0, .6), (s * .15, 0, .68)], .018)
+    tube(c, 'gold', [(0, 0, -.02), (0, 0, .07)], .014); ball(c, 'ink', (0, 0, .09), (.045, .03, .03), 14)
+    face(b, w, (0, -.115, .4), .112, .088, 'lidteal'); limbs(r, b, w, .15, (.33, 0, .25), 'gold')
+# ---------- Ginger Bert ----------
+def gingerbread():
+    w = 'gingerbread'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    blob(b, 'ginger', [((0, 0, .17), (.26, .125, .2)), ((0, 0, .05), (.2, .115, .09)), ((0, 0, .55), (.3, .135, .27)), ((0, 0, .33), (.17, .12, .1))], .014, 8, .45)
+    tube(b, 'icing', [(x * .045, -.128 + abs(x) * .003, .035 + (i % 2) * .035) for i, x in enumerate(range(-4, 5))], .012)
+    for z, m in ((.13, 'red'), (.215, 'green')): ball(b, m, (0, -.13, z), (.032, .022, .032), 14)
+    tube(b, 'icing', [(math.sin(a) * .262, -.075, .55 + math.cos(a) * .235) for a in [i * .3 - 1.5 for i in range(11)]], .012)
+    c = empty(w + '_lid', b, (0, 0, .8)); lathe(c, 'cream', smooth_profile([(.13, -.03), (.135, .06), (.13, .08)], 4)); blob(c, 'cream', [((math.cos(a) * .1, math.sin(a) * .1, .13), .09) for a in (0, 1.26, 2.51, 3.77, 5.03)] + [((0, 0, .16), .11)], .012, 4, .4)
+    for s in (1, -1): k = ball(b, 'red', (s * .055, -.13, .325), (.055, .03, .036), 14); k.rotation_euler.y = s * .3
+    ball(b, 'gold', (0, -.15, .325), .022, 12)
+    face(b, w, (0, -.1, .61), .104, .085, 'lidginger'); limbs(r, b, w, .11, (.24, 0, .24), 'icing')
+# ---------- Enzo Espresso, a coffee pot ----------
+def moka():
+    w = 'moka'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    def octo(p, m, pts): o = lathe(p, m, pts, 8); o.rotation_euler.z = pi / 8; o.data.shade_flat(); return o
+    octo(b, 'iron', [(0, 0), (.3, 0), (.31, .02), (.235, .22), (0, .22)]); lathe(b, 'gold', [(0, .2), (.225, .2), (.235, .215), (.235, .25), (.225, .265), (0, .265)])
+    octo(b, 'iron', [(0, .25), (.235, .25), (.29, .36), (.315, .62), (.3, .63), (0, .63)])
+    tube(b, 'ink', [(-.28, 0, .6), (-.46, 0, .62), (-.5, 0, .45), (-.44, 0, .28)], .035, [1, 1.1, 1.1, .8]); ball(b, 'gold', (.255, 0, .11), (.02, .03, .03), 12)
+    blob(b, 'iron', chain((.26, 0, .56), (.4, 0, .64), .075, .035), .012, 3)
+    c = empty(w + '_lid', b, (0, 0, .635)); octo(c, 'iron', [(.31, -.005), (.31, .015), (.1, .085), (0, .09)]); lathe(c, 'ink', smooth_profile([(.03, .08), (.028, .11), (.055, .14), (.04, .175), (0, .18)], 4), 20)
+    face(b, w, (0, -.225, .5), .1, .084, 'lidiron', -.05); limbs(r, b, w, .13, (.27, -.06, .3), 'ink')
+# ---------- Ava Cado ----------
+def avocado():
+    w = 'avocado'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    pear = [(0, 0), (.24, .02), (.345, .17), (.32, .34), (.22, .54), (.15, .68), (0, .74)]
+    k = lathe(b, 'avoskin', smooth_profile(pear)); k.scale.y = .62
+    k = lathe(b, 'avoflesh', smooth_profile([(x * .9, .035 + z * .905) for x, z in pear])); k.scale.y = .6; k.location.y = -.05
+    ball(b, 'pit', (0, -.2, .135), (.1, .085, .1), 24)
+    c = empty(w + '_lid', b, (0, 0, .72)); tube(c, 'pit', [(0, 0, 0), (0, 0, .05), (.01, 0, .08)], .018)
+    for s in (1, -1): k = ball(c, 'green', (s * .075, 0, .095), (.085, .035, .014), 16); k.rotation_euler.y = -s * .45
+    face(b, w, (0, -.155, .475), .092, .08, 'lidavo', -.12); limbs(r, b, w, .13, (.31, 0, .22), 'petal')
+# ---------- Gourdon, a pumpkin ----------
+def pumpkin():
+    w = 'pumpkin'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25)); seg, rows = 96, 24; vs = []
+    for j in range(rows + 1):
+        t = j / rows; u = 2 * t - 1; R = .395 * max(0, 1 - abs(u) ** 2.6) ** .5; z = .28 + .28 * u - .05 * (1 if u > 0 else -1) * max(0, abs(u) - .7) * (1 - min(1, R / .3))
+        for i in range(seg): a = i * 2 * pi / seg; q = R * (.93 + .07 * abs(math.cos(a * 5 + pi / 2))); vs.append((q * math.cos(a), q * math.sin(a), z))
+    me = bpy.data.meshes.new('gourd'); me.from_pydata(vs, [], [(j * seg + i, j * seg + (i + 1) % seg, (j + 1) * seg + (i + 1) % seg, (j + 1) * seg + i) for j in range(rows) for i in range(seg)])
+    o = bpy.data.objects.new('gourd', me); C.collection.objects.link(o); link(o, b, 'pumpkin')
+    c = empty(w + '_lid', b, (0, 0, .55)); tube(c, 'dark', [(0, 0, -.03), (0, 0, .06), (.03, 0, .12), (.09, 0, .15)], .045, [1.4, .9, .8, 1])
+    k = ball(c, 'green', (-.1, -.03, .035), (.1, .07, .014), 16); k.rotation_euler = (0, .3, .3)
+    tube(c, 'green', [(.03, -.02, .02), (.12, -.05, .06), (.17, -.04, .0), (.22, -.06, .04), (.21, -.07, .08)], .011)
+    face(b, w, (0, -.335, .33), .118, .092, 'lidpumpkin'); limbs(r, b, w, .14, (.36, -.06, .25), 'dark')
 # ---------- The cat ----------
 def cat():
     w = 'cat'; r = empty(w); b = empty(w + '_body', r)
@@ -228,7 +318,7 @@ def cat():
         q = empty(f'{w}_paw{n}', a, (0, -.55, -.05)); blob(q, 'pale', [((0, 0, 0), (.2, .19, .15))] + [((x, -.15, -.02), .083) for x in (-.12, 0, .12)], .022, 5, .5)
     t = empty(w + '_tail', b, (.2, .6, .4)); blob(t, 'fur', chain((0, 0, 0), (.5, .4, .1), .16, .15) + chain((.5, .4, .1), (.75, .4, .7), .15, .14) + chain((.75, .4, .7), (.55, .35, 1.2), .14, .11), .04, 8, .5)
 
-cast = [teapot, cactus, toaster, duck, cat]
+cast = [teapot, cactus, toaster, duck, gumball, carton, aubergine, clock, gingerbread, moka, avocado, pumpkin, cat]
 for f in cast: f()
 # One mesh per moving part keeps the game fast on phones.
 for e in [o for o in bpy.data.objects if o.type == 'EMPTY']:
@@ -237,13 +327,13 @@ for e in [o for o in bpy.data.objects if o.type == 'EMPTY']:
     for x in C.selected_objects: x.select_set(False)
     for o in kids: o.select_set(True)
     C.view_layer.objects.active = kids[0]; bpy.ops.object.join()
-bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True, export_animations=False)
+bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True, export_texcoords=False, export_animations=False)
 tris = {e.name: sum(len(p.vertices) - 2 for o in e.children_recursive if o.type == 'MESH' for p in o.data.polygons) for e in bpy.data.objects if e.type == 'EMPTY' and not e.parent}
 print('TRIS', tris, 'KB', os.path.getsize(out) // 1024)
 
 # ---------- Preview pictures ----------
-for i, n in enumerate(('duck', 'toaster', 'cactus', 'teapot')): bpy.data.objects[n].location.x = (i - 1.5) * 1.3
-bpy.data.objects['cat'].location = (0, 2.6, -.1)
+for i, f in enumerate(cast[:-1]): bpy.data.objects[f.__name__].location = ((i % 6 - 2.5) * 1.25, i // 6 * -1.5, 0)
+bpy.data.objects['cat'].location = (0, 3, -.1)
 bpy.ops.mesh.primitive_plane_add(size=40); link(C.object, None, None); fl = mat('floor', '#e9d3ad', .7); C.object.data.materials.append(fl)
 W = bpy.data.worlds.new('w'); C.scene.world = W; W.node_tree.nodes['Background'].inputs[0].default_value = (.16, .3, .33, 1); W.node_tree.nodes['Background'].inputs[1].default_value = .9
 for at, power, size, col in (((-3, -4, 5), 420, 3, (1, .9, .75)), ((4, -3, 3), 180, 3, (.75, .85, 1)), ((0, 5, 5), 420, 2, (1, .75, .55))):
@@ -252,5 +342,4 @@ cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); C.collection.obj
 S.render.engine = 'BLENDER_EEVEE'; S.eevee.taa_render_samples = 32; S.view_settings.view_transform = 'AgX'
 def shoot(name, at, look, lens, size):
     cam.location = at; cam.rotation_euler = (Vector(look) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = lens; S.render.resolution_x, S.render.resolution_y = size; S.render.filepath = os.path.join(shots, name); bpy.ops.render.render(write_still=True)
-shoot('cast.png', (0, -7.2, 1.9), (0, 0, .95), 50, (1400, 800))
-shoot('close.png', (-.2, -4.6, 1.15), (0, 0, .62), 40, (1400, 560))
+shoot('cast.png', (0, -10.5, 4.6), (0, -.6, .55), 48, (1700, 900))

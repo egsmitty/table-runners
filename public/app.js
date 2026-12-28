@@ -1,13 +1,28 @@
-import { createScene } from '/scene.js';
-import { COLORS } from '/cast.js';
-import { RACERS as NAMES, LENGTH, ranking } from '/shared.js';
+import { createScene, faceOf } from '/scene.js';
+import { CAST, LENGTH, MULT, ranking } from '/shared.js';
 import { muted, play, toggleMute } from '/sound.js';
 import { setBoost, setSong } from '/music.js';
-import { announce, announcing, hush, lineFor, toggleAnnouncer } from '/voice.js';
+import { announce, announcing, hush, lineFor as clipFor, prepare, toggleAnnouncer } from '/voice.js';
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
-const EPITHETS = ['Full of tea and opinions', 'Hugs at your own risk', 'Two slots, no brakes', 'Commands a very small bath'];
+// Every face, kept in memory as text: from a file, each one would blink in late.
+const faces = await Promise.all(CAST.map((_, who) => fetch(faceOf(who)).then((r) => r.blob()).then((blob) => new Promise((done) => {
+  const reader = new FileReader();
+  reader.onload = () => done(reader.result);
+  reader.readAsDataURL(blob);
+})).catch(() => faceOf(who))));
+
+// Who is running. The rules only know racers 0 to 3, so these are filled in again for every race.
+let cast = CAST.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 4); // any four, to welcome you
+const [NAMES, SHORT, COLORS, EPITHETS, FACES] = [[], [], [], [], []];
+function meet(ids) {
+  cast = ids;
+  ids.forEach((who, i) => ([NAMES[i], SHORT[i], COLORS[i], EPITHETS[i], FACES[i]] = [CAST[who].name, CAST[who].short, CAST[who].color, CAST[who].about, faces[who]]));
+  prepare(ids);
+}
+meet(cast);
+const lineFor = (what, i) => clipFor(what, cast[i]);
 const GADGETS = {
   cork: ['🍾', 'Champagne cork', 'Launch a racer 3 squares forward.'],
   pepper: ['🌶️', 'Pepper mill', 'Make a racer sneeze 2 squares back.'],
@@ -21,7 +36,6 @@ const SIDES = {
   slip: ['Gravy accident', 'Somebody slips in gravy'],
   dinner: ['Dinner is served', 'The cards run out before 3 racers finish'],
 };
-const SHORT = ['Dribble', 'Keith', 'Popsworth', 'Squeak']; // where space is tight
 const ORDINAL = ['1st', '2nd', '3rd', '4th'];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -37,6 +51,7 @@ let state = null;
 // Tiny element builder. Text is always set as text, so names can't inject anything.
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
+  if (tag === 'img') el.decoding = 'sync'; // or it blinks every time the panel is redrawn
   for (const [k, v] of Object.entries(props)) {
     if (k === 'css') Object.entries(v).forEach(([a, b]) => el.style.setProperty(a, b));
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
@@ -58,6 +73,7 @@ function show(...kids) {
   const was = panel.contains(document.activeElement) ? document.activeElement : null;
   const label = was && labelOf(was);
   panel.replaceChildren(...kids);
+  tick();
   panel.scrollTop = top;
   if (!was) return;
   const again = [...panel.querySelectorAll('button, input')].find((el) => labelOf(el) === label && !el.disabled) ?? panel.querySelector('h1, h2');
@@ -107,7 +123,7 @@ function cardFace(c, tag = 'div', props = {}, ctx = {}) {
   const [title, text] = describe(c, ctx);
   const kind = c.stunt ? 'Meddling!' : c.r === undefined ? 'Wild card' : NAMES[c.r];
   return h(tag, { className: `playing ${c.stunt ? 'stunt' : c.r === undefined ? 'wild' : ''}`, css: { '--c': c.stunt ? '#7a3cc2' : COLORS[c.r] ?? '#b4533c' }, ...props },
-    h('em', {}, kind), c.r === undefined || c.stunt ? h('span', { className: 'glyph' }, GLYPH[c.k]) : h('img', { src: scene.portraits[c.r], alt: '' }),
+    h('em', {}, kind), c.r === undefined || c.stunt ? h('span', { className: 'glyph' }, GLYPH[c.k]) : h('img', { src: FACES[c.r], alt: '' }),
     h('b', {}, title), h('span', { className: 'text' }, text));
 }
 
@@ -262,15 +278,24 @@ const scene = await createScene($('view'), {
     }[ev.e] ?? (['slip', 'bounce', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'fizzle'].includes(ev.e) ? [ev.e] : null);
     if (voice) announce(...voice);
   },
-});
+}, cast);
 $('loading').remove();
 
-// The strip along the top: who is where, and who is in trouble.
-const tiles = NAMES.map((name, i) => {
-  const el = h('li', { css: { '--c': COLORS[i] } }, h('b', { className: 'spot' }), h('img', { src: scene.portraits[i], alt: '' }), h('span', {}, h('b', { title: name }, SHORT[i]), h('small', {})));
-  $('board').append(el);
+// The standings in the panel: who is where, and who is in trouble.
+const standings = h('ol', { id: 'board', 'aria-label': 'Race standings' });
+const tiles = [0, 1, 2, 3].map(() => {
+  const el = h('li', {}, h('b', { className: 'spot' }), h('img', { alt: '' }), h('span', {}, h('b', {}), h('small', {})));
+  standings.append(el);
   return el;
 });
+function dress() {
+  tiles.forEach((el, i) => {
+    el.style.setProperty('--c', COLORS[i]);
+    el.querySelector('img').src = FACES[i];
+    Object.assign(el.querySelector('span b'), { textContent: SHORT[i], title: NAMES[i] });
+  });
+}
+dress();
 function drawBoard() {
   if (!board || !state?.race) return;
   const backed = state.players[state.me].slips.map(slipOf).map((s) => s?.r);
@@ -290,7 +315,7 @@ function drawBoard() {
 
 function home(text, form = true) {
   document.body.dataset.phase = 'home';
-  $('bar').hidden = $('board').hidden = true;
+  $('bar').hidden = true;
   $('card').replaceChildren();
   caption('');
   scene.setMode('line');
@@ -331,8 +356,6 @@ function arrive() {
     if (status === 'playing') home('They have already started. Ask to join the next game.', false);
   });
 }
-socket.on('connect', arrive);
-if (socket.connected) arrive(); // it may have connected while the models were loading
 socket.on('disconnect', () => ($('offline').hidden = false));
 let leaving = false;
 socket.on('removed', () => {
@@ -379,12 +402,19 @@ $('leave').onclick = () => confirm(state?.phase === 'lobby' ? 'Leave this table?
 
 let clockEnds = 0;
 let partyDue = false;
+let meddled = ''; // the last stop for meddling that was announced
+const canMeddle = () => Boolean(state.meddling && !state.meddling.passed && (state.gadget || state.players[state.me].thump));
 let chosen = null; // the card about to be sneaked in
 let tab = 'racers'; // which bets a phone is showing
 socket.on('state', (next) => {
   const before = state;
   state = next;
   clockEnds = performance.now() + next.clock;
+  if (next.cast && next.cast.join() !== cast.join()) {
+    meet(next.cast);
+    dress();
+    scene.seat(next.cast);
+  }
   if (before?.phase !== next.phase || before?.raceNo !== next.raceNo) enter(before);
   if (!next.race) return render();
   if (next.phase === 'bet') betNews(before);
@@ -397,6 +427,14 @@ socket.on('state', (next) => {
   if (next.phase === 'race' && next.race.seq === 0) scene.intro(next.raceNo);
   shown.then(() => {
     if (scene.busy || !state) return;
+    if (state.meddling && meddled !== `${state.raceNo}-${state.race.seq}`) {
+      meddled = `${state.raceNo}-${state.race.seq}`;
+      const can = canMeddle();
+      play('bell');
+      announce('meddle', 2, 3000);
+      flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, can ? 'Use it now, or save it' : 'The race waits a moment'));
+      caption('The race stops for meddling!', can ? 'First 2 players only.' : 'You have nothing left to use.', 'stunt');
+    }
     render();
     if (partyDue && state.phase === 'payout') {
       partyDue = false;
@@ -435,17 +473,18 @@ function turnsUntilMe() {
   const wait = state.order.slice(state.pick).indexOf(state.me);
   return wait < 0 ? 'You have made both your bets.' : wait === 1 ? 'You are next!' : `${wait} turns until yours.`;
 }
-setInterval(() => {
+function tick() {
   const left = Math.ceil((clockEnds - performance.now()) / 1000);
   document.querySelectorAll('.clock').forEach((el) => {
-    el.textContent = left <= 60 ? `⏱ ${Math.max(left, 0)}s` : '';
-    el.classList.toggle('hurry', left <= 15);
+    el.textContent = `${Math.floor(Math.max(left, 0) / 60)}:${String(Math.max(left, 0) % 60).padStart(2, '0')}`;
+    el.classList.toggle('hurry', left <= 10);
   });
-}, 500);
+}
+setInterval(tick, 250);
 
 const isHost = () => state.host === state.me;
 const slipOf = (id) => state.market.find((s) => s.id === id);
-const slipName = (s) => (s.side ? SIDES[s.side][0] : NAMES[s.r]);
+const slipName = (s) => (s.side ? SIDES[s.side][0] : s.who === undefined ? NAMES[s.r] : CAST[s.who].name);
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
 const nameOf = (i) => (i === state.me ? 'You' : state.players[i].name);
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -454,7 +493,7 @@ const tone = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
 const roster = () => h('ul', { className: 'players' }, state.players.map((p, i) => h('li', { className: `${state.turn === i ? 'now' : ''} ${p.online ? '' : 'away'}` },
   nameOf(i), h('span', { className: 'coins' }, p.coins), state.phase === 'plant' ? h('span', {}, p.planted ? '✓' : '…') : null)));
 const steps = (now) => h('ol', { className: 'steps', 'aria-label': 'This race' }, ['Sneak', 'Bet', 'Race'].map((t, i) => h('li', { className: i === now ? 'now' : i < now ? 'past' : '' }, `${i + 1}. ${t}`)));
-const stakes = () => (state.raceNo > 1 ? h('p', { className: 'stakes' }, `Race ${state.raceNo}: every win and loss is ${['', '', 'doubled', 'tripled'][state.raceNo]}. The numbers below already include it.`) : null);
+const stakes = () => (MULT[state.raceNo - 1] > 1 ? h('p', { className: 'stakes' }, 'Last race: every win and loss is doubled. The numbers below already include it.') : null);
 const foot = (...kids) => h('div', { className: 'foot' }, ...kids);
 const reacts = () => h('div', { className: 'reacts' }, REACTIONS.map((emoji) => h('button', { 'aria-label': `React ${emoji}`, onclick: () => socket.emit('react', { emoji }) }, emoji)));
 
@@ -464,8 +503,7 @@ function render() {
   const racing = phase === 'race' || (phase === 'payout' && scene.busy); // let the last card play out first
   document.body.dataset.phase = racing ? 'race' : phase;
   $('bar').hidden = false;
-  $('board').hidden = !racing;
-  $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo}/${state.races}${state.raceNo > 1 ? ` · ×${state.raceNo}` : ''}`;
+  $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo}/${state.races}${MULT[state.raceNo - 1] > 1 ? ` · ×${MULT[state.raceNo - 1]}` : ''}`;
   scene.setMode(racing ? 'race' : phase === 'payout' || phase === 'final' ? 'podium' : 'line');
   if (!racing && phase !== 'bet') caption('');
   if (!racing) $('card').replaceChildren();
@@ -508,7 +546,7 @@ const stats = (r) => {
   const f = state.form[r];
   return [h('span', {}, `👣 ${plural(f.steps, 'square')}`), h('span', {}, `↔ ${plural(f.veers, 'sidestep')}`), h('span', {}, `💫 ${plural(f.mishaps, 'mishap')}`)];
 };
-const guide = () => h('div', { className: 'guide' }, h('h3', {}, 'Already in the deck'), NAMES.map((name, r) => h('div', { className: 'form', css: { '--c': COLORS[r] } }, h('img', { src: scene.portraits[r], alt: '' }), h('div', {}, h('b', {}, name), h('span', { className: 'stats' }, stats(r))))),
+const guide = () => h('div', { className: 'guide' }, h('h3', {}, 'Already in the deck'), NAMES.map((name, r) => h('div', { className: 'form', css: { '--c': COLORS[r] } }, h('img', { src: FACES[r], alt: '' }), h('div', {}, h('b', {}, name), h('span', { className: 'stats' }, stats(r))))),
   h('p', { className: 'soft' }, `Plus ${state.wilds} wild cards that nobody can predict. The table is ${LENGTH} squares long and the deck is used up to twice.`));
 
 function plantView() {
@@ -526,7 +564,7 @@ function plantView() {
 
 /* ---------- 2. Bet ---------- */
 
-const cells = (pairs) => h('span', { className: 'cells' }, pairs.map(([label, n]) => h('span', {}, h('small', {}, label), h('b', { className: tone(n) }, signed(n * state.raceNo)))));
+const cells = (pairs) => h('span', { className: 'cells' }, pairs.map(([label, n]) => h('span', {}, h('small', {}, label), h('b', { className: tone(n) }, signed(n * MULT[state.raceNo - 1])))));
 function slipButton(s, mine) {
   const taken = s.owner !== null;
   const label = s.side
@@ -543,7 +581,7 @@ function betView() {
     const slips = state.market.filter((s) => s.r === r);
     const best = slips.find((s) => state.open.includes(s.id));
     const takers = slips.filter((s) => s.owner !== null).map((s) => nameOf(s.owner));
-    return h('div', { className: 'racer', css: { '--c': COLORS[r] } }, h('button', { className: 'face', 'aria-label': `Look at ${name}`, onclick: () => scene.focus(r), onpointerenter: (e) => e.pointerType === 'mouse' && scene.focus(r) }, h('img', { src: scene.portraits[r], alt: '' })),
+    return h('div', { className: 'racer', css: { '--c': COLORS[r] } }, h('button', { className: 'face', 'aria-label': `Look at ${name}`, onclick: () => scene.focus(r), onpointerenter: (e) => e.pointerType === 'mouse' && scene.focus(r) }, h('img', { src: FACES[r], alt: '' })),
       h('div', { className: 'who' }, h('b', {}, name), h('span', { className: 'stats' }, stats(r)), takers.length ? h('span', { className: 'takers' }, `Backed by ${list(takers)}`) : null),
       best ? slipButton(best, mine) : h('span', { className: 'gone' }, 'All 3 slips taken'));
   });
@@ -563,22 +601,28 @@ function betView() {
 /* ---------- 3. Race ---------- */
 
 const worth = (s) => (told?.seq ? told.worth?.[s.id] ?? 0 : 0);
-const slipRow = (s) => h('div', { css: { '--c': COLORS[s.r] ?? '#2f5d5a' } }, s.side ? h('i', {}, '🎲') : h('img', { src: scene.portraits[s.r], alt: '' }),
-  h('span', { className: 'grow' }, h('b', {}, slipName(s)), h('small', { className: 'takers' }, s.side ? SIDES[s.side][1] : s.pay.map((n, i) => `${ORDINAL[i]} ${signed(n * state.raceNo)}`).join('  '))), h('b', { className: tone(worth(s)) }, signed(worth(s))));
+const slipRow = (s) => h('div', { css: { '--c': COLORS[s.r] ?? '#2f5d5a' } }, s.side ? h('i', {}, '🎲') : h('img', { src: FACES[s.r], alt: '' }),
+  h('span', { className: 'grow' }, h('b', {}, slipName(s)), h('small', { className: 'takers' }, s.side ? SIDES[s.side][1] : s.pay.map((n, i) => `${ORDINAL[i]} ${signed(n * MULT[state.raceNo - 1])}`).join('  '))), h('b', { className: tone(worth(s)) }, signed(worth(s))));
 
 let aiming = false;
 let sure = false; // the thump is once a game, so it asks twice
 function raceView() {
   if (!state?.race || !told || !board) return;
   const me = state.players[state.me];
-  const live = state.phase === 'race' && state.race.seq > 0;
-  if (!state.gadget || !live) aiming = false;
+  const stopped = Boolean(state.meddling) && !scene.busy;
+  const live = stopped && canMeddle();
+  if (!live) aiming = sure = false;
   const mine = me.slips.map(slipOf);
   const total = mine.reduce((n, s) => n + worth(s), 0);
   const running = NAMES.map((_, r) => r).filter((r) => !board[r].out && !board[r].place);
   const waiting = state.queued.map((q) => `${nameOf(q.seat)}: ${q.kind === 'thump' ? 'a thump' : `${GADGETS[q.kind][1].toLowerCase()} on ${NAMES[q.target]}`}`);
   const [icon, name, text] = GADGETS[state.gadget] ?? [];
-  const early = live ? null : h('p', { className: 'soft' }, state.phase === 'race' ? 'You can meddle as soon as the first card is turned.' : 'The last card is being played.');
+  const soon = told.meddleIn ? `Next chance to meddle: in ${plural(told.meddleIn, 'card')}.` : 'No more meddling in this race.';
+  const banner = stopped
+    ? h('div', { className: 'window' }, h('div', { className: 'row' }, h('b', { className: 'grow' }, 'Meddling time!'), h('span', { className: 'clock' })),
+      h('div', { className: 'row' }, h('p', {}, live ? `${state.meddling.slots === 1 ? 'Only 1 place' : `${state.meddling.slots} places`} left, first come, first served.` : 'The race goes on in a moment.'),
+      live ? h('button', { className: 'main', onclick: () => send('pass') }, 'Not now, save it') : null))
+    : state.gadget || me.thump ? h('p', { className: 'locked' }, `🔒 ${state.phase === 'race' ? soon : 'The last card is being played.'}`) : null;
   const gadget = state.gadget
     ? h('button', { className: `gadget ${aiming ? 'armed' : ''}`, disabled: !live, onclick: () => ((aiming = !aiming), (sure = false), play('coin'), raceView()) }, h('i', {}, icon), h('span', {}, h('small', {}, aiming ? 'Who gets it?' : 'Your gadget, once this race'), h('b', {}, name), h('small', {}, text)), h('strong', {}, aiming ? 'Cancel' : 'Use it'))
     : h('p', { className: 'spent' }, `Gadget used.${state.raceNo < state.races ? ' You get a new one next race.' : ''}`);
@@ -592,8 +636,9 @@ function raceView() {
     return { i, slips, before, after: Math.max(0, before + slips.reduce((n, s) => n + worth(s), 0)) };
   }).sort((a, b) => b.after - a.after);
   show(h('div', { className: 'deck' }, h('b', {}, told.seq || live ? (told.lap > 1 ? 'Last time through the deck' : 'First time through the deck') : 'Get ready'), h('span', {}, `${plural(told.left, 'card')} left`), h('progress', { max: told.total ?? 1, value: told.left, 'aria-label': 'Cards left' })),
+    standings,
     waiting.length ? h('p', { className: 'next' }, `Up next: ${waiting.join(' · ')}`) : null,
-    h('div', { className: 'tools' }, early, gadget, aiming ? h('div', { className: 'targets' }, running.map((r) => h('button', { css: { '--c': COLORS[r] }, 'aria-label': `Use it on ${NAMES[r]}`, onclick: () => ((aiming = false), send('fire', { target: r })) }, h('img', { src: scene.portraits[r], alt: '' }), h('small', {}, NAMES[r])))) : thumps),
+    h('div', { className: `tools ${live ? 'live-now' : ''}` }, banner, gadget, aiming ? h('div', { className: 'targets' }, running.map((r) => h('button', { css: { '--c': COLORS[r] }, 'aria-label': `Use it on ${NAMES[r]}`, onclick: () => ((aiming = false), send('fire', { target: r })) }, h('img', { src: FACES[r], alt: '' }), h('small', {}, NAMES[r])))) : thumps),
     h('div', { className: 'row live' }, h('h3', { className: 'grow' }, 'Your bets, if it ended now'), h('b', { className: tone(total) }, signed(total))),
     h('div', { className: 'mine' }, mine.map(slipRow)),
     h('h3', {}, 'Everyone, if it ended now'),
@@ -617,7 +662,7 @@ function payoutView() {
   show(h('h2', {}, head), cut ? h('p', { className: 'soft' }, `Your bets came to ${signed(me.raw)}, but nobody can go below zero.`) : null, h('p', {}, whyOver()),
     h('ol', { className: 'order' }, state.result.map((r, i) => {
       const x = state.race.racers[r];
-      return h('li', { css: { '--c': COLORS[r] }, className: x.out ? 'out' : '' }, h('b', { className: 'spot' }, x.out ? '✕' : ORDINAL[i]), h('img', { src: scene.portraits[r], alt: '' }), h('span', {}, h('b', {}, NAMES[r]), h('small', {}, x.out ? 'Fell off' : x.place ? 'Finished' : `${plural(LENGTH - x.y, 'square')} short`)));
+      return h('li', { css: { '--c': COLORS[r] }, className: x.out ? 'out' : '' }, h('b', { className: 'spot' }, x.out ? '✕' : ORDINAL[i]), h('img', { src: FACES[r], alt: '' }), h('span', {}, h('b', {}, NAMES[r]), h('small', {}, x.out ? 'Fell off' : x.place ? 'Finished' : `${plural(LENGTH - x.y, 'square')} short`)));
     })),
     h('h3', {}, 'Who won what'),
     h('ul', { className: 'rivals' }, state.players.map((p, i) => h('li', { className: i === state.me ? 'me' : '' }, h('span', { className: 'grow' }, h('b', {}, nameOf(i)), h('small', {}, p.slips.map(slipOf).map((s) => `${slipName(s)} ${signed(s.paid)}`).join(', '), p.raw < p.gain ? ' (stopped at 0)' : '')), h('b', { className: tone(p.gain) }, signed(p.gain)), h('span', { className: 'coins' }, p.coins)))),
@@ -635,3 +680,7 @@ function finalView() {
     h('p', { className: 'soft' }, 'Everybody started with 5 coins.'), reacts(),
     foot(isHost() ? h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again') : h('p', { className: 'waiting' }, `${state.players[state.host]?.name} can start another game.`)));
 }
+
+// Last, once everything above exists: it may have connected while the models were loading.
+socket.on('connect', arrive);
+if (socket.connected) arrive();

@@ -82,6 +82,14 @@ const sounds = {
   voice1: () => [0, 110, 220].forEach((delay, i) => tone(180 + i * 40, 260 + i * 60, 90, { type: 'sawtooth', gain: 0.07, delay })),
   voice2: () => (noise(50, 2500, 0.5), tone(700, 1400, 120, { type: 'square', gain: 0.05, delay: 60 }), tone(1870, 1870, 300, { gain: 0.08, delay: 190 })),
   voice3: () => (tone(900, 1900, 110, { type: 'triangle', gain: 0.14 }), tone(1900, 1000, 150, { type: 'triangle', gain: 0.12, delay: 110 }), tone(1000, 2100, 130, { type: 'triangle', gain: 0.12, delay: 330 }), tone(2100, 850, 200, { type: 'triangle', gain: 0.1, delay: 460 })), // a squeaky toy
+  voice4: () => [0, 70, 130, 210, 260].forEach((delay, i) => tone(900 + i * 130, 700, 60, { type: 'triangle', gain: 0.1, delay })), // sweets
+  voice5: () => (tone(170, 90, 300, { type: 'sine', gain: 0.2 }), noise(160, 700, 0.25), tone(210, 110, 260, { gain: 0.16, delay: 240 })), // glug
+  voice6: () => (tone(320, 480, 170, { type: 'triangle', gain: 0.12 }), tone(480, 260, 420, { type: 'triangle', gain: 0.12, delay: 170 })), // ooh-hoo
+  voice7: () => [0, 60, 120, 180, 240, 300].forEach((delay, i) => tone(i % 2 ? 1900 : 2350, 2100, 55, { type: 'square', gain: 0.04, delay })), // ring
+  voice8: () => (noise(60, 1600, 0.4), tone(420, 840, 130, { type: 'triangle', gain: 0.12, delay: 70 }), tone(840, 1050, 160, { type: 'triangle', gain: 0.1, delay: 210 })),
+  voice9: () => (noise(620, 5200, 0.28), tone(500, 1500, 520, { gain: 0.05 })), // steam
+  voice10: () => (tone(520, 700, 150, { gain: 0.12 }), tone(700, 560, 240, { gain: 0.12, delay: 160 })),
+  voice11: () => [0, 190].forEach((delay) => tone(130, 85, 220, { type: 'sawtooth', gain: 0.09, delay })), // hollow
   card: () => noise(70, 2400, 0.2),
   coin: () => (tone(980, 980, 80, { gain: 0.08 }), tone(1310, 1310, 220, { delay: 80, gain: 0.08 })),
 };

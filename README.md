@@ -1,6 +1,6 @@
 # Table Runners
 
-A 3D betting game for 2 to 6 players in the browser. Four household objects run down the dining table;
+A 3D betting game for 2 to 6 players in the browser. Four household objects, out of a cast of twelve, run down the dining table;
 you sneak a card into the deck, bet on them, and hope yours doesn't go over the edge. An original game
 with its own rules, characters and art.
 
@@ -11,15 +11,15 @@ with its own rules, characters and art.
 Start a table and share the link, QR code or five letters. Bots can fill empty seats. To play several
 seats on one computer, use private windows. The rules are behind the `?` button.
 
-If somebody disappears for 30 seconds, a bot plays for them until they are back. Somebody who is there but
-takes longer than 90 seconds (`TURN_MS`) gets that one choice made for them.
+If somebody disappears for 90 seconds, a bot plays for them until they are back. Somebody who is there but
+takes longer than 3 minutes (`TURN_MS`) gets that one choice made for them.
 
 ## The evening
 
-Three races: a civilised supper, a thunderstorm and a midnight disco. Each has more wild cards and bigger
-payouts than the last. Each race goes: everyone sneaks in a card, everyone bets twice (the second time in
-reverse order), then the cards play out. Everyone gets a gadget per race to fire at a racer mid-run, and one table thump
-per game. The second time through the deck is a sugar rush.
+Three races: a civilised supper, a thunderstorm and a midnight disco. Each has more wild cards and the last
+pays double. Each race goes: everyone sneaks in a card, everyone bets twice (the second time in
+reverse order), then the cards play out. Everyone gets a gadget per race and one table thump per game, to use at the two
+moments when the race stops for meddling. The second time through the deck is a sugar rush.
 
 ## How it works
 
@@ -31,6 +31,7 @@ per game. The second time through the deck is a sugar rush.
 - `public/scene.js`: the director. Cameras, props, and an `act` for every event the rules can produce.
 - `public/cast.js`: springs, faces and scarves. `room.js`: the dining room and its three moods.
   `fx.js`: particles. `music.js`: the band, which improvises. `sound.js`: every sound effect.
+- `public/faces/`: everybody's picture, taken by opening `/portraits.html`. Retake them after changing a model.
 - `public/voice.js` and `public/voice/`: the announcer. The clips are recorded by `art/make_voice.py` with the
   open Kokoro voice model, so nothing is generated while you play.
 - `art/build_models.py`: the cast, modelled in Blender. After changing it:

@@ -6,10 +6,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { COLORS, loadCast, makeCat, Racer } from './cast.js';
+import { loadCast, makeCat, Racer } from './cast.js';
 import { createFx, PARTY } from './fx.js';
 import { buildRoom, FLOOR, podiumSpot, PODIUM_Z } from './room.js';
-import { applyEvent, ENTRANCE, LENGTH, RACERS, ranking, revealTime, SHOW, TITLE } from './shared.js';
+import { applyEvent, CAST, ENTRANCE, LENGTH, ranking, revealTime, SHOW, TITLE } from './shared.js';
 import { play as sound } from './sound.js';
 import { beat } from './music.js';
 
@@ -20,7 +20,9 @@ const outBack = (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 const { lerp, clamp } = THREE.MathUtils;
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, ...o });
 
-export async function createScene(canvas, hooks) {
+export const faceOf = (who) => `/faces/${who}.webp`; // made by portraits.html
+
+export async function createScene(canvas, hooks, cast) {
   await loadCast();
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shaking, flashing or swaying
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -33,33 +35,8 @@ export async function createScene(canvas, hooks) {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 90);
 
-  const racers = COLORS.map((_, i) => new Racer(i));
-
-  /* ---------- Portraits for slips, cards and the picture frames ---------- */
-  const portraits = racers.map((r, i) => {
-    const s = new THREE.Scene();
-    s.environment = scene.environment;
-    s.environmentIntensity = 0.7;
-    const key = new THREE.DirectionalLight('#fff4e0', 3);
-    key.position.set(2, 3, 4);
-    r.root.rotation.y = -0.28;
-    r.mood = ['smug', 'joy', 'smug', 'calm'][i];
-    r.action = 'taunt';
-    r.gaze.set(0.4, 0.8, 5);
-    s.add(key, r.root);
-    for (let k = 0; k < 90; k++) r.update(5000 + k * 16, 0.016);
-    const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
-    cam.position.set(0, 0.8, 3.7);
-    cam.lookAt(0, 0.66, 0);
-    renderer.setPixelRatio(1);
-    renderer.setSize(300, 300, false);
-    renderer.setClearColor('#000000', 0);
-    renderer.render(s, cam);
-    const url = canvas.toDataURL('image/png');
-    r.root.rotation.y = Math.PI;
-    r.action = 'idle';
-    return url;
-  });
+  const pool = new Map(); // everybody who has been on so far
+  const racers = [];
 
   const room = buildRoom(scene);
   const { table } = room;
@@ -69,25 +46,44 @@ export async function createScene(canvas, hooks) {
   cat.root.scale.setScalar(1.75);
   cat.root.rotation.y = -Math.PI / 2;
   scene.add(cat.root);
-  racers.forEach((r, i) => {
-    r.root.position.copy(at(i + 1, 0));
-    r.live = true;
-    table.add(r.root);
-    scene.add(r.scarf.mesh);
-  });
-  portraits.forEach((url, i) => new THREE.TextureLoader().load(url, (t) => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    const c = document.createElement('canvas');
-    c.width = 240;
-    c.height = 300;
-    const g = c.getContext('2d');
-    g.fillStyle = ['#f3d6b0', '#e8b9c8', '#b9d8e8', '#cfc3ea'][i];
-    g.fillRect(0, 0, 240, 300);
-    g.drawImage(t.image, -20, 20, 280, 280);
-    const m = new THREE.CanvasTexture(c);
-    m.colorSpace = THREE.SRGBColorSpace;
-    Object.assign(room.frames[i], { map: m, needsUpdate: true });
-  }));
+  // Bring in the racers for a new game, and hang their pictures on the wall.
+  const pictures = new THREE.ImageLoader();
+  let hung = 0;
+  function seat(cast) {
+    racers.forEach((r) => (table.remove(r.root), scene.remove(r.scarf.mesh)));
+    cast.forEach((who, i) => {
+      if (!pool.has(who)) pool.set(who, new Racer(who));
+      const r = (racers[i] = pool.get(who));
+      r.index = i;
+      r.setGhost(false);
+      Object.assign(r, { live: true, air: false, lift: 0, action: 'idle', mood: 'calm' });
+      r.root.visible = true;
+      r.pose.rotation.set(0, 0, 0);
+      r.root.rotation.set(0, Math.PI, 0);
+      r.root.position.copy(at(i + 1, 0));
+      r.last.copy(r.root.position);
+      r.scarf.first = true;
+      table.add(r.root);
+      scene.add(r.scarf.mesh);
+    });
+    const mine = ++hung;
+    cast.forEach((who, i) => pictures.load(faceOf(who), (img) => {
+      if (mine !== hung) return;
+      const c = document.createElement('canvas');
+      c.width = 240;
+      c.height = 300;
+      const g = c.getContext('2d');
+      g.fillStyle = `#${new THREE.Color(CAST[who].color).lerp(new THREE.Color('#fff4e0'), 0.7).getHexString()}`;
+      g.fillRect(0, 0, 240, 300);
+      g.drawImage(img, -20, 20, 280, 280);
+      const m = new THREE.CanvasTexture(c);
+      m.colorSpace = THREE.SRGBColorSpace;
+      room.frames[i].map?.dispose();
+      Object.assign(room.frames[i], { map: m, needsUpdate: true });
+    }));
+  }
+
+  seat(cast);
 
   /* ---------- Lens: glow, vignette, colour split and speed lines ---------- */
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
@@ -111,7 +107,7 @@ export async function createScene(canvas, hooks) {
   // 2 is everything, 1 is lighter, 0 is for tired phones.
   let quality = matchMedia('(pointer: coarse)').matches ? 1 : 2;
   function applyQuality() {
-    const { clientWidth: w, clientHeight: h } = canvas.parentElement;
+    const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
     const ratio = Math.min(devicePixelRatio, [1, 1.5, 2][quality]);
     renderer.setPixelRatio(ratio);
@@ -129,7 +125,9 @@ export async function createScene(canvas, hooks) {
     camera.updateProjectionMatrix();
     fx.setScale((h * ratio) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
   }
-  new ResizeObserver(applyQuality).observe(canvas.parentElement);
+  // Resizing blanks the canvas, so draw again before anyone sees that.
+  let ready = false;
+  new ResizeObserver(() => (applyQuality(), ready && draw())).observe(canvas);
   applyQuality();
   let frames = 0;
   let before = 0;
@@ -157,7 +155,12 @@ export async function createScene(canvas, hooks) {
 
   /* ---------- Time ---------- */
   const tweens = new Set();
-  const tween = (ms, fn) => new Promise((done) => tweens.add({ start: performance.now(), ms, fn, done }));
+  // One move starts exactly when the last one ended, or a frame is lost each time and long cards fall behind.
+  let edge = 0;
+  const tween = (ms, fn) => new Promise((done) => {
+    const now = performance.now();
+    tweens.add({ start: now - edge < 60 ? edge : now, ms, fn, done });
+  });
   const wait = (ms) => tween(ms, () => {});
   let pace = 1; // slow motion for everything that floats, flies or wobbles
 
@@ -211,6 +214,7 @@ export async function createScene(canvas, hooks) {
       t.fn(k);
       if (k === 1) {
         tweens.delete(t);
+        edge = Math.max(edge, t.start + t.ms);
         t.done();
       }
     }
@@ -236,9 +240,9 @@ export async function createScene(canvas, hooks) {
         r.dust = now + 90;
         const p = r.root.position.clone().setY(0.05);
         fx.puff(p, { count: 1, size: 0.1, force: 0.5, life: 0.45, alpha: 0.4 });
-        if (rushing) fx.spark(p.setY(0.4), { color: COLORS[i], count: 2, force: 1.2, gravity: 0, life: 0.5, size: 0.12 });
+        if (rushing) fx.spark(p.setY(0.4), { color: r.color, count: 2, force: 1.2, gravity: 0, life: 0.5, size: 0.12 });
       }
-      if (i === 0 && !r.ghost && r.root.visible && Math.random() < dt * (r.action === 'run' ? 14 : 2.5)) fx.puff(r.root.localToWorld(V(0.62, 0.75, 0)), { color: '#ffffff', count: 1, size: 0.07, force: 0.3, up: 0.5, life: 0.9, alpha: 0.35 });
+      if (r.who === 0 && !r.ghost && r.root.visible && Math.random() < dt * (r.action === 'run' ? 14 : 2.5)) fx.puff(r.root.localToWorld(V(0.62, 0.75, 0)), { color: '#ffffff', count: 1, size: 0.07, force: 0.3, up: 0.5, life: 0.9, alpha: 0.35 });
     });
     for (const s of stickies) {
       const r = racers[s.i];
@@ -272,16 +276,19 @@ export async function createScene(canvas, hooks) {
     punch.v *= Math.exp(-real * 4);
     punch.flash *= Math.exp(-real * 6);
     punch.speed = lerp(punch.speed, punch.speedGoal, 1 - Math.exp(-real * 6));
+    draw(real);
+    watchSpeed(now);
+  }
+  function draw(real = 0) {
     if (quality === 0) renderer.render(scene, camera);
     else {
       bloom.strength = room.bloom;
       Object.assign(lens.uniforms.punch, { value: 0.02 + punch.v });
       lens.uniforms.speed.value = punch.speed * 0.4;
       lens.uniforms.flash.value = calm ? 0 : Math.min(0.3, punch.flash * 0.4);
-      lens.uniforms.time.value = now / 1000;
+      lens.uniforms.time.value = performance.now() / 1000;
       composer.render(real);
     }
-    watchSpeed(now);
   }
 
   const way = new THREE.Line3();
@@ -331,7 +338,7 @@ export async function createScene(canvas, hooks) {
   // A bouncing arrow and a ring show whose card this is.
   const pointer = new THREE.Group();
   const pointerMat = new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false });
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.5, 20).rotateX(Math.PI), pointerMat);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.32, 20).rotateX(Math.PI), pointerMat);
   const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.07, 10, 44).rotateX(Math.PI / 2), pointerMat);
   hoop.position.y = 0.06;
   pointer.add(cone, hoop);
@@ -340,14 +347,14 @@ export async function createScene(canvas, hooks) {
   let pointed = null;
   function pointAt(i) {
     pointed = i ?? null;
-    if (pointed !== null) pointerMat.color.set(COLORS[pointed]);
+    if (pointed !== null) pointerMat.color.set(racers[pointed].color);
   }
   let board = []; // the racers as shown so far
   let ended = false; // no signs once the race is over
   function placeTags(now) {
     racers.forEach((r, i) => {
       const x = board[i];
-      const text = mode !== 'race' || ended || !x || x.place ? null : x.out ? 'OUT' : x.down ? 'DOWN' : x.stuck ? `STUCK ×${x.stuck}` : x.dir < 0 ? '↩ WRONG WAY' : null;
+      const text = mode !== 'race' || ended || !x || x.place ? null : x.out ? 'OUT' : x.down ? 'DOWN' : x.stuck ? `STUCK ×${x.stuck}` : x.dir < 0 ? (canvas.clientWidth < 600 ? '↩' : '↩ WRONG WAY') : null;
       const tag = tags[i];
       tag.visible = Boolean(text) && r.root.visible && r.pose.visible && !shot;
       if (!tag.visible) return;
@@ -356,7 +363,7 @@ export async function createScene(canvas, hooks) {
         tag.material.map = signFor(text, x.out ? '#c0271a' : x.down ? '#c46a00' : x.stuck ? '#a86f00' : '#7a3cc2');
         tag.material.needsUpdate = true;
       }
-      const size = x.out ? 0.055 : 0.068;
+      const size = (canvas.clientWidth < 600 ? 25 : 36) / canvas.clientHeight * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // in pixels, whatever the screen
       tag.scale.set(size * (512 / 112), size, 1);
       tag.position.copy(r.root.position).setY(r.root.position.y + (x.down && !x.out ? 1.25 : 1.6));
     });
@@ -364,7 +371,7 @@ export async function createScene(canvas, hooks) {
     pointer.visible = Boolean(r && r.live && mode === 'race' && r.pose.visible);
     if (!pointer.visible) return;
     pointer.position.copy(r.root.position);
-    cone.position.y = (tags[pointed].visible ? 2 : 1.65) + (calm ? 0 : Math.abs(Math.sin(now / 170)) * 0.2);
+    cone.position.y = (tags[pointed].visible ? 1.95 : 1.65) + (calm ? 0 : Math.abs(Math.sin(now / 170)) * 0.2);
     hoop.scale.setScalar(calm ? 1 : 1 + Math.sin(now / 170) * 0.07);
   }
 
@@ -543,7 +550,7 @@ export async function createScene(canvas, hooks) {
     sound('bonk');
     fx.spark(p, { color: '#fff2a8', count: 16, force: 4, life: 0.35 });
     pop(['BONK!', 'OOF!', 'BUMP!', 'HEY!'][Math.floor(Math.random() * 4)], p);
-    if (r.index === 1) fx.drops(p, '#ffffff', 6, 5);
+    if (r.who === 1) fx.drops(p, '#ffffff', 6, 5);
     hit(0.06);
   }
   /* ---------- Acting it out. Every act takes exactly as long as SHOW says. ---------- */
@@ -628,19 +635,21 @@ export async function createScene(canvas, hooks) {
       pace = 1;
       sound('smash');
       const p = r.root.position.clone().setY(FLOOR + 0.35);
-      const bits = [['#2f78c9', '#fff1d6', '#e8b23a'], ['#46a34a', '#d0703f', '#ff6fa3', '#4a2d20'], ['#ec4f93', '#dfe5ea', '#f3cb8a'], ['#ffc21a', '#ff7a1a', '#22335f', '#fff1d6']][r.index];
+      const bits = [['#2f78c9', '#fff1d6', '#e8b23a'], ['#46a34a', '#d0703f', '#ff6fa3', '#4a2d20'], ['#ec4f93', '#dfe5ea', '#f3cb8a'], ['#ffc21a', '#ff7a1a', '#22335f', '#fff1d6'],
+        ['#d9302c', '#58b7e8', '#ffd34d', '#46a34a', '#ec4f93'], ['#fbfaf4', '#58b7e8', '#ffffff'], ['#7440b0', '#2f7d3a', '#efe6d0'], ['#17a398', '#e8b23a', '#fff1d6'], ['#b06a30', '#fffaf2', '#d9302c'], ['#8d9bb8', '#1d1418', '#4a2d20'], ['#3f6b22', '#d3e36c', '#7a4522'], ['#f0641e', '#ffb35c', '#2f7d3a']][r.who];
       fx.shatter(p, bits, FLOOR + 0.06, 56);
       fx.puff(p, { color: '#d8c2a4', count: 22, size: 0.35, force: 4, life: 1.1 });
       fx.ring(p, { color: '#fff2c4', size: 2.6 });
-      if (r.index === 0) fx.drops(p, '#a8601f', 24, 6);
-      if (r.index === 3) (fx.drops(p, '#8fd6ff', 24, 6), sound('voice3')); // bathwater
-      pop(['SMASH!', 'KRONK!', 'CLANG!', 'SQUEEEAK!'][r.index], p, '#ff5d5d');
+      const mess = { 0: '#a8601f', 3: '#8fd6ff', 5: '#ffffff', 9: '#4a2d20', 10: '#b9d04a', 11: '#ff9a3d' }[r.who]; // tea, bathwater, milk, coffee, guacamole, soup
+      if (mess) fx.drops(p, mess, 24, 6);
+      sound(`voice${r.who}`);
+      pop(['SMASH!', 'KRONK!', 'CLANG!', 'SQUEEEAK!', 'RATTLE!', 'SPLOSH!', 'SPLAT!', 'BRRRING!', 'SNAP!', 'CLONK!', 'SQUISH!', 'SPLODGE!'][r.who], p, '#ff5d5d');
       hit(0.4);
       punch.flash = 0.35;
       r.root.visible = false;
       applyEvent(board, ev);
       hooks.board(board);
-      hooks.title('OUT!', `${RACERS[r.index]} is out of the race`, 'out');
+      hooks.title('OUT!', `${r.name} is out of the race`, 'out');
       await wait(800);
       // And then the ghost gets up.
       r.setGhost(true);
@@ -657,7 +666,7 @@ export async function createScene(canvas, hooks) {
       sound('cheer');
       cheer(1);
       const p = r.root.position.clone();
-      hooks.title(['FIRST!', 'SECOND!', 'THIRD!'][ev.place - 1] ?? 'FINISHED!', RACERS[r.index]);
+      hooks.title(['FIRST!', 'SECOND!', 'THIRD!'][ev.place - 1] ?? 'FINISHED!', r.name);
       punch.flash = 0.7;
       sound('camera');
       say(r, 'cheer', 'joy');
@@ -1090,7 +1099,7 @@ export async function createScene(canvas, hooks) {
     const entrances = number === 1; // after that, everyone knows who they are
     if (entrances) racers.forEach((r) => (r.root.visible = r.scarf.mesh.visible = false));
     hooks.start(number);
-    hooks.title(['Race one', 'Race two', 'Race three'][number - 1], ['A civilised supper', 'A storm rolls in: everything pays double!', 'Midnight disco: everything pays triple!'][number - 1], 'long');
+    hooks.title(['Race one', 'Race two', 'Race three'][number - 1], ['A civilised supper', 'A storm rolls in', 'Midnight disco: everything pays double!'][number - 1], 'long');
     cut(() => V(Math.sin(performance.now() / 900) * 4, 5.5, -15), V(0, 0.4, -4), { fov: 50, ms: TITLE[number - 1] });
     await wait(TITLE[number - 1]);
     for (const [i, r] of entrances ? racers.entries() : []) {
@@ -1105,7 +1114,7 @@ export async function createScene(canvas, hooks) {
       await tween(330, (t) => (r.root.position.y = 6 * (1 - t * t)));
       r.air = false;
       land(r);
-      sound(`voice${i}`);
+      sound(`voice${r.who}`);
       say(r, 'taunt', 'smug');
       cheer(0.8);
       await wait(ENTRANCE - 330);
@@ -1150,10 +1159,13 @@ export async function createScene(canvas, hooks) {
     punch.flash = 0.12;
     racers.forEach((r) => r.live && r.action === 'idle' && (r.kick(4), (r.mood = 'panic'), setTimeout(() => r.action === 'idle' && (r.mood = 'calm'), 900)));
   };
+  ready = true;
   renderer.setAnimationLoop(frame);
 
   return {
-    portraits,
+    seat(next) {
+      if (next.some((who, i) => racers[i].who !== who)) seat(next);
+    },
     setMode(m) {
       if (m !== mode) shot = null;
       mode = m;
@@ -1167,7 +1179,7 @@ export async function createScene(canvas, hooks) {
       racers.forEach((r, n) => say(r, n === i ? 'taunt' : 'idle', n === i ? 'smug' : 'calm'));
       if (i !== null) {
         racers[i].kick(8);
-        sound(`voice${i}`);
+        sound(`voice${racers[i].who}`);
       }
       focus = i;
     },

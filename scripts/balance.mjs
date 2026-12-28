@@ -1,7 +1,7 @@
 // node scripts/balance.mjs : how often things happen, for tuning payouts.
 import * as g from '../game.js';
 import { chooseSlip, choosePlant, chooseStunt } from '../bot.js';
-import { showTime } from '../public/shared.js';
+import { MULT, showTime } from '../public/shared.js';
 let ms = 0;
 const N = Number(process.argv[2]) || 400;
 const stat = { races: 0, flips: 0, falls: 0, placed: 0, places: Array.from({ length: 4 }, () => [0, 0, 0, 0]) };
@@ -15,7 +15,7 @@ for (let t = 0; t < N; t++) {
     else if (game.phase === 'plant') game.players.forEach((_, i) => g.plant(game, i, choosePlant(g.viewFor(game, i))));
     else if (game.phase === 'race') {
       const i = stat.flips % 5;
-      const s = game.race.seq > 3 && chooseStunt(g.viewFor(game, i));
+      const s = game.meddling && chooseStunt(g.viewFor(game, i));
       if (s?.type === 'fire') g.fire(game, i, s.target);
       if (s?.type === 'thump') g.thump(game, i, s.d);
       g.advance(game);
@@ -27,7 +27,7 @@ for (let t = 0; t < N; t++) {
       stat.falls += race.falls; stat.placed += race.placed;
       race.racers.forEach((x, i) => stat.places[i][x.out ? 3 : Math.min(game.result.indexOf(i), 3)]++);
       for (const [k, s] of Object.entries(g.SIDE)) side[k] = (side[k] ?? 0) + (s.test(race) ? 1 : 0);
-      for (const s of game.market) if (s.owner !== null) { const k = s.side ?? `tier${s.tier}`; (pay[k] ??= []).push(s.paid / game.raceNo); }
+      for (const s of game.market) if (s.owner !== null) { const k = s.side ?? `tier${s.tier}`; (pay[k] ??= []).push(s.paid / MULT[game.raceNo - 1]); }
       game.players.forEach((_, i) => g.ready(game, i));
     }
   }

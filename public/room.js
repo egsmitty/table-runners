@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LANES, LENGTH } from './shared.js';
-import { COLORS } from './cast.js';
+import { CAST } from './shared.js';
 
 export const FLOOR = -3.6;
 export const PODIUM_Z = -LENGTH - 1.55;
@@ -338,7 +338,7 @@ export function buildRoom(scene) {
     const s = i % 2 ? 1 : -1;
     const row = Math.floor(i / 2) % 3;
     const col = Math.floor(i / 6);
-    flags.setColorAt(i, color.set(COLORS[Math.floor(Math.random() * 4)]));
+    flags.setColorAt(i, color.set(CAST[Math.floor(Math.random() * CAST.length)].color));
     return { s, kind: Math.floor(i / 2 + col) % 3, x: s * (6 + row * 0.62), y: -1.04 + row * 0.14, z: MID + 6 - col * 0.7 - row * 0.2 + Math.random() * 0.15, t: Math.random() * 6, beat: 6 + Math.random() * 3, size: 0.95 + Math.random() * 0.3 };
   });
   for (const m of [...bodies, eyes, pupils, flags]) {

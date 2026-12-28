@@ -12,8 +12,9 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 200;
 const IDLE_MS = 6 * 60 * 60 * 1000;
-const AWAY_MS = Number(process.env.AWAY_MS) || 30_000; // then a bot plays for them until they return
-const TURN_MS = Number(process.env.TURN_MS) || 90_000; // nobody can hold up the table for longer than this
+const AWAY_MS = Number(process.env.AWAY_MS) || 90_000; // then a bot plays for them until they return
+const TURN_MS = Number(process.env.TURN_MS) || 180_000; // nobody can hold up the table for longer than this
+const MEDDLE_MS = 25_000; // how long the race stops for meddling
 const EMPTY_MS = 45 * 60 * 1000; // a table with nobody at it
 const PACE = Number(process.env.PACE) || 1; // tests speed everything up
 const REACTIONS = ['😂', '😱', '😭', '🎉', '🐈'];
@@ -24,6 +25,8 @@ app.set('trust proxy', 1);
 app.use('/three', express.static(`${root}node_modules/three/build`, { maxAge: '1d' }));
 app.use('/addons', express.static(`${root}node_modules/three/examples/jsm`, { maxAge: '1d' }));
 app.use(express.static(`${root}public`));
+// How many games are being played, so that an update can wait for a quiet moment.
+app.get('/playing', (_req, res) => res.json([...rooms.values()].filter((r) => r.game && !['lobby', 'final'].includes(r.game.phase) && r.game.players.some((p) => !absent(r, p))).length));
 app.get('/r/:code', (_req, res) => res.sendFile('index.html', { root: `${root}public` }));
 app.get('/healthz', (_req, res) => res.send('ok'));
 app.get('/qr/:code', async (req, res) => {
@@ -62,8 +65,8 @@ const absent = (room, p) => p.bot || awayFor(room, p) >= AWAY_MS;
 
 function sync(room) {
   room.touched = Date.now();
-  const { players, phase, raceNo, pick } = room.game;
-  const left = room.turn === `${raceNo}-${phase}-${pick}` ? Math.max(room.turnEnds - Date.now(), 0) : TURN_MS;
+  const { players, phase } = room.game;
+  const left = Math.max((phase === 'race' ? room.nextAt : room.turnEnds) - Date.now(), 0) || 0;
   const ctx = { online: players.map((p) => p.bot || isOnline(room, p.id)), host: seatOf(room, room.host) };
   players.forEach((p, seat) => {
     if (!p.bot) io.to(channel(room, p.id)).emit('state', { code: room.code, clock: left, ...rules.viewFor(room.game, seat, ctx) });
@@ -84,8 +87,8 @@ function update(room) {
     if (!heir) return close(room);
     room.host = heir.id;
   }
+  schedule(room); // sets the clock that everyone is about to be shown
   sync(room);
-  schedule(room);
 }
 
 function schedule(room) {
@@ -99,25 +102,28 @@ function schedule(room) {
     const key = `${game.raceNo}-${game.race.seq}`;
     if (room.shown !== key) {
       room.shown = key;
-      room.nextAt = Date.now() + (game.race.seq ? showTime(game.race) : introTime(game.raceNo)) * PACE;
+      room.cardEnds = Date.now() + (game.race.seq ? showTime(game.race) : introTime(game.raceNo)) * PACE;
+      room.botsAt = game.meddling && room.cardEnds + (4000 + randomInt(4000)) * PACE; // people get first go
     }
-    return later(Math.max(room.nextAt - Date.now(), 0), () => {
-      const idle = game.players.filter((p) => absent(room, p));
-      if (game.race.seq > 3 && idle.length && !game.pending.length) {
-        const seat = game.players.indexOf(idle[randomInt(idle.length)]);
+    room.nextAt = room.cardEnds + (game.meddling ? MEDDLE_MS * PACE : 0);
+    if (game.meddling && room.botsAt) return later(Math.max(room.botsAt - Date.now(), 0), () => {
+      room.botsAt = null;
+      for (const p of rules.shuffle(game.players.filter((q) => absent(room, q)))) {
+        const seat = game.players.indexOf(p);
         const stunt = chooseStunt(rules.viewFor(game, seat));
         if (stunt?.type === 'fire') rules.fire(game, seat, stunt.target);
         if (stunt?.type === 'thump') rules.thump(game, seat, stunt.d);
+        rules.pass(game, seat);
       }
-      rules.advance(game);
     });
+    return later(Math.max(room.nextAt - Date.now(), 0), () => rules.advance(game));
   }
   const waiting = game.phase === 'bet' ? [game.players[rules.turnOf(game)]]
     : game.phase === 'plant' ? game.players.filter((p) => !p.planted)
     : game.phase === 'payout' ? game.players.filter((p) => !p.ready) : [];
   // Whoever is still thinking when the time is up gets a hand from a bot.
   const turn = `${game.raceNo}-${game.phase}-${game.pick}`;
-  if (room.turn !== turn) Object.assign(room, { turn, turnEnds: Date.now() + TURN_MS });
+  if (room.turn !== turn) Object.assign(room, { turn, turnEnds: Math.max(Date.now(), room.cardEnds ?? 0) + TURN_MS }); // the last card gets to finish first
   const late = Date.now() >= room.turnEnds;
   const p = waiting.find((q) => late || absent(room, q));
   if (!p) {
@@ -239,6 +245,7 @@ io.on('connection', (socket) => {
   attempt('plant', ({ index }, seat) => rules.plant(room.game, seat, index));
   attempt('thump', ({ d }, seat) => rules.thump(room.game, seat, d));
   attempt('fire', ({ target }, seat) => rules.fire(room.game, seat, target));
+  attempt('pass', (_data, seat) => rules.pass(room.game, seat));
   attempt('ready', (_data, seat) => rules.ready(room.game, seat));
   inRoom('react', ({ emoji }, _reply, seat) => {
     if (!REACTIONS.includes(emoji)) return;

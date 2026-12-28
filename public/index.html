@@ -20,7 +20,6 @@
     <button id="help" class="round" aria-label="How to play">?</button>
     <button id="leave" class="round" aria-label="Leave the table">✕</button>
   </header>
-  <ol id="board" aria-label="Race standings" hidden></ol>
   <div id="title"></div>
   <div id="nameplate"></div>
   <div id="count"></div>
@@ -35,17 +34,17 @@
   <header><h2 id="rules-title" tabindex="-1" autofocus>How to play</h2><button id="rules-close" class="round" aria-label="Close">✕</button></header>
   <nav role="tablist"><button role="tab" data-tab="evening">The evening</button><button role="tab" data-tab="betting">Betting</button><button role="tab" data-tab="cards">The race</button><button role="tab" data-tab="gadgets">Meddling</button></nav>
   <section id="rules-evening">
-    <p>Four household objects race down the dining table. You bet on them, and you cheat a little. <b>Most coins after three races wins.</b></p>
+    <p>Four household objects, dealt at random from a cast of twelve, race down the dining table. You bet on them, and you cheat a little. <b>Most coins after three races wins.</b></p>
     <ol class="big">
       <li><b>Sneak.</b> You hold three secret cards. Slip one into the race deck. Only you know it is there.</li>
       <li><b>Bet.</b> Everyone takes one slip in turn, then a second one in reverse order.</li>
-      <li><b>Race.</b> The cards turn over by themselves and the racers obey. You can meddle once with your gadget, and thump the table once in the whole game.</li>
+      <li><b>Race.</b> The cards turn over by themselves and the racers obey. Twice a race everything stops, and the first two players to jump in may meddle.</li>
     </ol>
-    <p>Everyone starts with 5 coins. Race 2 pays double and race 3 pays triple, losses too, and each race has more wild cards. You can never drop below zero.</p>
+    <p>Everyone starts with 5 coins. The last race pays double, losses too, and each race has more wild cards. The same four racers run all three races, so you can learn who to trust. You can never drop below zero.</p>
   </section>
   <section id="rules-betting" hidden>
     <h3>Betting on a racer</h3>
-    <p>A slip shows what you get for each place. Say yours reads <b>1st +9, 2nd +4, 3rd +1, 4th or off −4</b>. If your racer comes second, you win 4 coins. In race 3 that would be 12.</p>
+    <p>A slip shows what you get for each place. Say yours reads <b>1st +9, 2nd +4, 3rd +1, 4th or off −4</b>. If your racer comes second, you win 4 coins. In the last race that would be 8.</p>
     <p>Each racer has three slips, and each is a little worse than the one before, so favourites are best taken early.</p>
     <h3>Side bets</h3>
     <p>You can also bet on how the race goes: that somebody slips in gravy, that nobody falls off, and so on. Only one person can take each side bet.</p>
@@ -77,7 +76,8 @@
   </section>
   <section id="rules-gadgets" hidden>
     <h3>Your gadget</h3>
-    <p>You get one gadget per race. Use it on any racer while the race is running. It goes off before the next card.</p>
+    <p>Twice in every race the cards stop for <b>meddling time</b>, after 7 cards and after 18. You have 25 seconds, but only the <b>first two players</b> get to meddle, once each. Then the race goes on.</p>
+    <p>You get one new gadget per race, to use on any racer. Save it for the second stop if you like, but the race may be over by then.</p>
     <ul>
       <li>🍾 <b>Champagne cork:</b> 3 squares forward, over everybody’s heads.</li>
       <li>🌶️ <b>Pepper mill:</b> a sneeze, 2 squares back.</li>
@@ -85,7 +85,7 @@
       <li>🍯 <b>Honey dipper:</b> they miss their next 2 cards. Honey also holds against wobbles, thumps, the bell and the yank, and blocks anyone sliding into them. Being run over or the Lazy Susan frees them.</li>
     </ul>
     <h3>👊 Thump the table</h3>
-    <p>Once in the whole game, thump the table and every racer slides 1 lane to the side you choose. Whoever is on that edge falls off. If the way is blocked, they stay put.</p>
+    <p>Once in the whole game, at meddling time and instead of a gadget, thump the table and every racer slides 1 lane to the side you choose. Whoever is on that edge falls off. If the way is blocked, they stay put.</p>
   </section>
 </dialog>
 <script src="/socket.io/socket.io.js"></script>

@@ -150,6 +150,33 @@ test('the race stops twice for meddling, two at a time', () => {
   assert.ok(g.fire(game, 3, 1), 'the places are taken');
 });
 
+test('the race does not stop when nobody has anything left to use', () => {
+  const game = newGame(3);
+  for (let i = 0; i < 3; i++) g.plant(game, i, 0);
+  while (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market, g.turnOf(game))[0].id);
+  game.race = stacked(...Array.from({ length: 40 }, () => ({ k: 'turn', r: 0 })));
+  for (const p of game.players) Object.assign(p, { gadget: null, thump: false });
+  for (let i = 1; i <= 20; i++) {
+    g.advance(game);
+    assert.equal(game.meddling, null);
+  }
+});
+
+test('people who left are gone from the next lobby', () => {
+  const game = newGame(3);
+  Object.assign(game.players[1], { bot: true, left: true });
+  game.phase = 'final';
+  g.toLobby(game);
+  assert.equal(game.players.length, 2);
+});
+
+test('a bot never gambles for somebody who is away', () => {
+  const game = newGame(2);
+  g.plant(game, 0, 0);
+  g.plant(game, 1, 0);
+  for (let i = 0; i < 15; i++) assert.equal(chooseSlip(g.viewFor(game, g.turnOf(game)), 2, true).risky, false);
+});
+
 test('everybody sees the same racers from the lobby on', () => {
   const game = g.createGame();
   g.addPlayer(game, 'a', 'Ann');

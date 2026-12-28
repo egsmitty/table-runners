@@ -59,6 +59,32 @@ test('a family of five plays a whole game, with one dropout and one reconnect', 
   await until(() => s[3].state.phase === 'lobby');
 });
 
+test('the clock waits while nobody is there', { timeout: 20000 }, async (t) => {
+  const port = 34893;
+  const server = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], { env: { ...process.env, PORT: port, TURN_MS: '2000' } });
+  const sockets = [];
+  t.after(() => (sockets.forEach((s) => s.close()), server.kill()));
+  await once(server.stdout, 'data');
+  const connect = () => {
+    const s = io(`http://localhost:${port}`, { forceNew: true });
+    s.on('state', (v) => (s.state = v));
+    sockets.push(s);
+    return s;
+  };
+  const token = 'b'.repeat(32);
+  let s = connect();
+  const { code } = await ask(s, 'create', { name: 'Ann', token });
+  await ask(s, 'lobby', { change: 'bot' });
+  await ask(s, 'lobby', { change: 'start' });
+  s.close();
+  await new Promise((r) => setTimeout(r, 2500));
+  s = connect();
+  await ask(s, 'visit', { code, token });
+  await until(() => s.state);
+  assert.ok(s.state.clock > 1000, `the clock kept most of its time: ${s.state.clock}`);
+  assert.equal(s.state.planted, null);
+});
+
 test('a player who sits still is helped along', { timeout: 20000 }, async (t) => {
   const port = 34892;
   const server = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], { env: { ...process.env, PORT: port, PACE: '0.002', TURN_MS: '150' } });

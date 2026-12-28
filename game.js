@@ -19,18 +19,19 @@ export const GADGETS = ['cork', 'pepper', 'switch', 'honey'];
 
 // Every slip can be taken safe or risky. For a racer: what 1st, 2nd, 3rd and 4th pay. Nobody loses coins on a racer.
 const SLIP_PAY = [
-  { safe: [6, 4, 2, 0], bold: [10, 2, 0, 0] },
-  { safe: [5, 3, 1, 0], bold: [8, 1, 0, 0] },
-  { safe: [4, 2, 1, 0], bold: [6, 0, 0, 0] },
+  { safe: [7, 4, 2, 0], bold: [10, 1, 0, 0] },
+  { safe: [6, 3, 1, 0], bold: [8, 0, 0, 0] },
+  { safe: [4, 3, 1, 0], bold: [6, 0, 0, 0] },
 ];
 // Side bets: what being right and being wrong pays, for yes and for no. Only a risky one can cost you coins.
 // Priced with scripts/balance.mjs, so that each is worth about the same as a racer.
+// Safe is worth a little more on average: big swings win evenings, so equal averages would make risky the only sensible choice.
 const kicked = (r) => r.racers.filter((x) => x.out).length;
 export const SIDE = {
-  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [6, 0], bold: [10, -3] }, no: { safe: [4, 0], bold: [6, -3] } },
-  clean: { test: (r) => r.clean, yes: { safe: [7, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -4] } },
-  slip: { test: (r) => r.slipped, yes: { safe: [6, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
-  dinner: { test: (r) => r.rushed, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [6, 0], bold: [10, -2] } },
+  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [7, 0], bold: [10, -3] }, no: { safe: [5, 0], bold: [6, -3] } },
+  clean: { test: (r) => r.clean, yes: { safe: [8, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -4] } },
+  slip: { test: (r) => r.slipped, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
+  dinner: { test: (r) => r.rushed, yes: { safe: [5, 0], bold: [7, -3] }, no: { safe: [6, 0], bold: [8, -2] } },
 };
 
 export function shuffle(list, rnd = randomInt) {
@@ -342,7 +343,7 @@ export function addPlayer(game, id, name, bot = false) {
 
 export function toLobby(game) {
   if (game.phase !== 'final') return false;
-  Object.assign(game, { phase: 'lobby', race: null, cast: deal() });
+  Object.assign(game, { phase: 'lobby', race: null, cast: deal(), players: game.players.filter((p) => !p.left) }); // no ghosts of people who went home
   return true;
 }
 
@@ -419,7 +420,10 @@ export function advance(game) {
   } else {
     flip(race);
     race.flips++;
-    if (!race.over && MEDDLE_AT.includes(race.flips)) game.meddling = { slots: MEDDLERS, passed: [] };
+    if (!race.over && MEDDLE_AT.includes(race.flips)) {
+      game.meddling = { slots: MEDDLERS, passed: [] };
+      settleMeddling(game); // no stop when nobody has anything left to use
+    }
   }
   afterStep(game);
 }

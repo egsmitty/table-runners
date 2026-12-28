@@ -22,8 +22,9 @@ function guessDeck(view) {
   return cards;
 }
 
-export function chooseSlip(view, runs = 40) {
-  const open = view.market.filter((s) => view.open.includes(s.id)).flatMap((s) => [false, true].map((risky) => ({ ...s, risky })));
+// `careful` is for a person who is away: a bot never gambles their coins.
+export function chooseSlip(view, runs = 40, careful = false) {
+  const open = view.market.filter((s) => view.open.includes(s.id)).flatMap((s) => (careful ? [false] : [false, true]).map((risky) => ({ ...s, risky })));
   const totals = open.map(() => randomInt(runs)); // a little personality
   for (let n = 0; n < runs; n++) {
     const race = newRace(guessDeck(view));

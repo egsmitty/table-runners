@@ -94,7 +94,14 @@ function update(room) {
 function schedule(room) {
   clearTimeout(room.timer);
   const { game } = room;
-  if (!people(room).some((p) => isOnline(room, p.id))) return; // nobody is watching
+  if (!people(room).some((p) => isOnline(room, p.id))) {
+    room.paused ??= Date.now(); // nobody is watching, so every clock stops
+    return;
+  }
+  if (room.paused) {
+    for (const t of ['cardEnds', 'botsAt', 'turnEnds']) if (room[t]) room[t] += Date.now() - room.paused;
+    room.paused = null;
+  }
   const later = (ms, fn) => (room.timer = setTimeout(() => rooms.has(room.code) && (fn(), update(room)), ms));
 
   if (game.phase === 'race') {
@@ -110,7 +117,9 @@ function schedule(room) {
       room.botsAt = null;
       for (const p of rules.shuffle(game.players.filter((q) => absent(room, q)))) {
         const seat = game.players.indexOf(p);
-        const stunt = chooseStunt(rules.viewFor(game, seat));
+        // The last place is left for a person who is still thinking.
+        const wanted = game.meddling?.slots === 1 && game.players.some((q, i) => !absent(room, q) && !game.meddling.passed.includes(i) && (q.gadget || q.thump));
+        const stunt = !wanted && chooseStunt(rules.viewFor(game, seat));
         if (stunt?.type === 'fire') rules.fire(game, seat, stunt.target);
         if (stunt?.type === 'thump') rules.thump(game, seat, stunt.d);
         rules.pass(game, seat);
@@ -137,7 +146,7 @@ function schedule(room) {
   later((game.phase === 'bet' ? 1500 + randomInt(1200) : 500) * PACE, () => {
     const view = rules.viewFor(game, seat);
     if (game.phase === 'bet') {
-      const { id, risky } = chooseSlip(view);
+      const { id, risky } = chooseSlip(view, 40, !p.bot);
       rules.bet(game, seat, id, risky);
     } else if (game.phase === 'plant') rules.plant(game, seat, choosePlant(view));
     else rules.ready(game, seat);
@@ -231,7 +240,7 @@ io.on('connection', (socket) => {
     const { game } = room;
     const left = room;
     if (game.phase === 'lobby') game.players.splice(seat, 1);
-    else Object.assign(game.players[seat], { bot: true, id: `bot-${randomBytes(6).toString('hex')}` });
+    else Object.assign(game.players[seat], { bot: true, left: true, id: `bot-${randomBytes(6).toString('hex')}` });
     io.to(channel(room, me)).emit('removed');
     io.in(channel(room, me)).socketsLeave(channel(room, me));
     room = me = null;
@@ -245,9 +254,11 @@ io.on('connection', (socket) => {
   });
   attempt('bet', ({ id, risky }, seat) => rules.bet(room.game, seat, id, risky));
   attempt('plant', ({ index }, seat) => rules.plant(room.game, seat, index));
-  attempt('thump', ({ d }, seat) => rules.thump(room.game, seat, d));
-  attempt('fire', ({ target }, seat) => rules.fire(room.game, seat, target));
-  attempt('pass', (_data, seat) => rules.pass(room.game, seat));
+  // Nobody gets to meddle before the others have seen the card. The page may be a little ahead of this clock.
+  const early = () => (Date.now() < room.cardEnds - 1000 * PACE ? 'Wait for the card to be played.' : null);
+  attempt('thump', ({ d }, seat) => early() ?? rules.thump(room.game, seat, d));
+  attempt('fire', ({ target }, seat) => early() ?? rules.fire(room.game, seat, target));
+  attempt('pass', (_data, seat) => early() ?? rules.pass(room.game, seat));
   attempt('ready', (_data, seat) => rules.ready(room.game, seat));
   inRoom('react', ({ emoji }, _reply, seat) => {
     if (!REACTIONS.includes(emoji)) return;

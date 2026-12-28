@@ -180,7 +180,7 @@ function sentence(c, race, racers) {
     thump: () => [`${who} thump${verb} the table!`, `Everyone slides 1 lane toward the ${side(c.d)}.`],
     cork: () => [`${who} launch${who === 'You' ? '' : 'es'} ${n}!`, '3 squares forward, over everyone’s heads.'],
     pepper: () => [`${who} pepper${verb} ${n}!`, 'The sneeze throws them 2 squares back.'],
-    switch: () => [`${who} swap${verb} ${n} away!`, 'They trade places with a neighbour.'],
+    switch: () => [`${who} swap${verb} ${n} away!`, 'They trade places with the racer just ahead, or just behind if they lead.'],
     honey: () => [`${who} pour${verb} honey on ${n}!`, 'They miss their next 2 cards.'],
   }[c.k]();
 }
@@ -250,16 +250,16 @@ const scene = await createScene($('view'), {
       : c.k === 'tilt' ? `${n} slides off the table!`
       : ev.edge === 'back' ? `${n} runs off the back of the table!` : `${n} steps off the side of the table!`;
     const lines = {
-      trample: [`${by} runs over ${n}!`, `${n} is down. If anything downs them again before they get up, they are off the table.`, 'down'],
+      trample: [`${by} runs over ${n}!`, 'Down! One more knock and they are out.', 'down'],
       kick: [`${by} kicks ${n}!`, `${n} was already lying down.`, 'out'],
       fall: [fell.charAt(0).toUpperCase() + fell.slice(1), `${n} is OUT and cannot come back.`, 'out'],
-      finish: [`${n} finishes ${['first', 'second', 'third'][ev.place - 1]}!`, ev.last ? 'Last one standing, so the place is theirs.' : '', 'good'],
+      finish: [`${n} finishes ${['first', 'second', 'third', 'fourth'][ev.place - 1]}!`, ev.last ? 'Last one standing, so the place is theirs.' : '', 'good'],
       slip: [`${n} slips in the gravy!`, '', 'down'],
-      topple: [`${n} topples over!`, 'Not out! But if they go down again before getting up, they roll off.', 'down'],
+      topple: [`${n} topples over!`, 'Not out yet, but one more knock and they are.', 'down'],
       roll: [`${n} was already down!`, 'Down twice means rolling off the table.', 'out'],
       recover: [`${n} is back in the race!`, 'On their feet and facing the right way.', 'good'],
       rise: [`${n} gets back up.`, 'That used up the card, so no other move.', 'down'],
-      turn: ev.dir < 0 ? [`${n} is running the WRONG WAY!`, 'Until they get dizzy again. Off the back edge is out.', 'down'] : [`${n} is running the right way again.`, '', 'good'],
+      turn: ev.dir < 0 ? [`${n} is running the WRONG WAY!`, 'Until another dizzy card or their second wind.', 'down'] : [`${n} is running the right way again.`, '', 'good'],
       stuck: [`${n} is stuck in honey!`, ev.left ? `This card is wasted. ${plural(ev.left, 'more card')} until they are free.` : 'This card is wasted, but now they are free.', 'down'],
       bounce: [`${n} bounces off the jelly!`, '2 squares forward.', 'good'],
       rush: ['Sugar rush!', 'The cards are reshuffled for the last time.', 'good'],
@@ -357,6 +357,7 @@ function arrive() {
   if (!code) return welcome();
   socket.emit('visit', { code, token }, ({ status, host }) => {
     if (status === 'open') home(`${host} saved you a seat.`);
+    if (status === 'missing' && state) return location.reload(); // drop the old race along with the table
     if (status === 'missing') home('This table has been cleared, or the link has a typo.', false);
     if (status === 'full') home('That table is full.', false);
     if (status === 'playing') home('They have already started. Ask to join the next game.', false);
@@ -365,6 +366,7 @@ function arrive() {
 socket.on('disconnect', () => ($('offline').hidden = false));
 let leaving = false;
 socket.on('removed', () => {
+  if (state?.race) return location.replace('/'); // a race may be halfway through a card
   code = state = board = told = leader = null;
   hush();
   scene.reset();
@@ -439,6 +441,7 @@ socket.on('state', (next) => {
       play('bell');
       announce('meddle', 2, 3000);
       flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, can ? 'Use it now, or save it' : 'The race waits a moment'));
+      if (can) setTimeout(() => $('panel').scrollTo({ top: $('panel').scrollTop + document.querySelector('.tools').getBoundingClientRect().top - $('panel').getBoundingClientRect().top - 6, behavior: 'smooth' }), 60); // on a phone they could be out of sight
       caption('The race stops for meddling!', can ? 'First 2 players only.' : 'You have nothing left to use.', 'stunt');
     }
     render();

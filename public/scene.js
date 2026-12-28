@@ -192,7 +192,7 @@ export async function createScene(canvas, hooks, cast) {
       }
       return { eye: V(drift * 1.8, 1.7 + Math.cos(now / 4300) * 0.25, -4.7 * t), look: V(0, 0.68, 0), fov: 38, k: 1.8 };
     }
-    if (mode === 'podium') return { eye: V(drift * 1.7, 1.9, PODIUM_Z - 5.2 * t), look: V(0, 0.95, PODIUM_Z), fov: 40, k: 2 };
+    if (mode === 'podium') return { eye: V(drift * 1.7, 1.9, PODIUM_Z - 6.2 * t), look: V(0, 0.95, PODIUM_Z), fov: 40, k: 2 };
     const live = racers.filter((r) => r.live).map((r) => r.root.position);
     const front = live.length ? Math.min(...live.map((p) => p.z)) : -LENGTH;
     const rear = live.length ? Math.max(...live.map((p) => p.z)) : -LENGTH;
@@ -502,8 +502,8 @@ export async function createScene(canvas, hooks, cast) {
 
   /* ---------- Where everything belongs, with no show ---------- */
   function rest(r, x) {
-    r.action = x.out ? 'ghost' : x.down ? 'down' : x.place ? 'cheer' : 'idle';
-    r.mood = x.out ? 'calm' : x.down ? 'dizzy' : x.place ? 'joy' : x.stuck ? 'sad' : x.dir < 0 ? 'dizzy' : 'calm';
+    r.action = x.out ? 'ghost' : x.place ? (x.place < 4 ? 'cheer' : 'idle') : x.down ? 'down' : 'idle';
+    r.mood = x.out ? 'calm' : x.place ? (x.place < 4 ? 'joy' : 'sad') : x.down ? 'dizzy' : x.stuck ? 'sad' : x.dir < 0 ? 'dizzy' : 'calm';
   }
   function snap(race) {
     for (const [map, list, add] of [[puddles, race.gravy, addPuddle], [jellies, race.jelly, addJelly]]) {
@@ -521,7 +521,7 @@ export async function createScene(canvas, hooks, cast) {
     race.racers.forEach((x, i) => {
       const r = racers[i];
       // When dinner is served, whoever got furthest still gets a cake to stand on.
-      const place = x.place || (race.over && !x.out && finalOrder.indexOf(i) < 3 ? finalOrder.indexOf(i) + 1 : 0);
+      const place = x.place || (race.over && !x.out ? finalOrder.indexOf(i) + 1 : 0);
       r.live = !x.out && !place;
       r.air = false;
       r.root.visible = true;
@@ -532,7 +532,7 @@ export async function createScene(canvas, hooks, cast) {
       r.pose.rotation.set(x.down && r.live ? -Math.PI / 2 : 0, 0, 0);
       r.lift = x.down && r.live ? 0.27 : 0;
       if (!x.out) r.root.rotation.set(0, x.place ? Math.PI : heading(x.dir), 0);
-      r.cake = race.over && x.out && finalOrder.indexOf(i) < 3 ? finalOrder.indexOf(i) + 1 : 0; // ghosts get theirs too
+      r.cake = race.over && x.out ? finalOrder.indexOf(i) + 1 : 0; // ghosts get theirs too
       if (place) (r.root.position.copy(podiumSpot(place)), (r.root.rotation.y = Math.PI));
       else if (!x.out) r.root.position.copy(at(x.lane, x.y));
       rest(r, { ...x, place });
@@ -1191,7 +1191,12 @@ export async function createScene(canvas, hooks, cast) {
       if (next.seq !== seq + 1 || queue.length > 1) snap(next); // fell behind, so catch up
       else {
         if (seq === 0) racers.forEach((r) => (r.root.visible = r.scarf.mesh.visible = true));
-        await perform(next);
+        try {
+          await perform(next);
+        } catch (err) {
+          console.error(err);
+          snap(next); // one bad card must not stop the show
+        }
       }
       seq = next.seq;
       hooks.done(next);

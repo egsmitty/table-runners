@@ -159,12 +159,27 @@ export function buildRoom(scene) {
   }
   table.add(tiles);
 
-  /* Three-tier cake for the podium */
+  /* A cake for everybody, 1st to 4th */
   const cake = new THREE.Group();
   const icing = mat('#ffe3ec', { roughness: 0.4 });
-  const sponge = [mat('#ff9dbb', { roughness: 0.5 }), mat('#fff3d6', { roughness: 0.5 }), mat('#a4dfd0', { roughness: 0.5 })];
-  const steps = [[0, 0.95], [1.65, 0.62], [-1.65, 0.36]];
+  const sponge = [mat('#ff9dbb', { roughness: 0.5 }), mat('#fff3d6', { roughness: 0.5 }), mat('#a4dfd0', { roughness: 0.5 }), mat('#c9b6f2', { roughness: 0.5 })];
+  const steps = [[0.8, 0.95], [2.4, 0.67], [-0.8, 0.45], [-2.4, 0.28]];
   steps.forEach(([x, h], i) => {
+    const size = Math.min(0.42, h * 0.72);
+    const number = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ transparent: true, map: paint(128, 128, (c) => {
+      c.fillStyle = '#7a2340';
+      c.beginPath();
+      c.arc(64, 64, 62, 0, 7);
+      c.fill();
+      c.fillStyle = '#fff6df';
+      c.font = '900 92px Georgia, serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(i + 1, 64, 68);
+    }) }));
+    number.position.set(x, h * 0.44, -0.86);
+    number.rotation.y = Math.PI;
+    cake.add(number);
     cake.add(mesh(new THREE.CylinderGeometry(0.76, 0.8, h, 40), sponge[i], x, h / 2, 0), mesh(new THREE.CylinderGeometry(0.8, 0.79, 0.09, 40), icing, x, h, 0));
     for (let k = 0; k < 18; k++) {
       const a = (k / 18) * Math.PI * 2;
@@ -481,4 +496,4 @@ export function buildRoom(scene) {
   };
   return api;
 }
-export const podiumSpot = (place) => new THREE.Vector3([0, 1.65, -1.65][place - 1] ?? 0, [1, 0.67, 0.41][place - 1] ?? 0, PODIUM_Z);
+export const podiumSpot = (place) => new THREE.Vector3([0.8, 2.4, -0.8, -2.4][place - 1], [1, 0.72, 0.5, 0.33][place - 1], PODIUM_Z);

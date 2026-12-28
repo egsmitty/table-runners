@@ -1,7 +1,7 @@
 // Used by both the server and the page, so the clock and the show always agree.
 export const LANES = 6;
 export const LENGTH = 11; // reach this row and you are over the finish line
-export const RACERS = ['Dame Dribble', 'Prickly Keith', 'Popsworth', 'Wattson'];
+export const RACERS = ['Dame Dribble', 'Prickly Keith', 'Popsworth', 'Admiral Squeak'];
 
 // How long each thing takes on screen, in milliseconds.
 export const REVEAL = 900;

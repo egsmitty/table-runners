@@ -26,8 +26,8 @@ M = dict(
     blue=mat('blue', '#2f78c9', .12, coat=1), cream=mat('cream', '#fff1d6', .2, coat=1), gold=mat('gold', '#e8b23a', .22, 1),
     green=mat('green', '#46a34a', .5), dark=mat('darkgreen', '#2f7d3a', .55), clay=mat('clay', '#d0703f', .85), soil=mat('soil', '#4a2d20', 1),
     petal=mat('petal', '#ff6fa3', .45), pink=mat('pink', '#ec4f93', .15, coat=1), steel=mat('steel', '#dfe5ea', .16, 1),
-    crust=mat('crust', '#a35f28', .9), bread=mat('bread', '#f3cb8a', .95), shade=mat('shade', '#ffb61f', .6, glow=.25),
-    bulb=mat('bulb', '#fff3c0', .3, glow=5), brass=mat('brass', '#c8923a', .25, 1), fur=mat('fur', '#7f8296', .95), pale=mat('pale', '#efeaf0', .95),
+    crust=mat('crust', '#a35f28', .9), bread=mat('bread', '#f3cb8a', .95), duck=mat('duck', '#ffd02e', .22, coat=1), duckwing=mat('duckwing', '#ffb91a', .25, coat=1),
+    beak=mat('beak', '#ff7a1a', .25, coat=1), navy=mat('navy', '#22335f', .7), fur=mat('fur', '#7f8296', .95), pale=mat('pale', '#efeaf0', .95),
     nose=mat('nose', '#f08a9c', .4), cateye=mat('cateye', '#c9f043', .1, coat=1, glow=.4))
 
 def link(o, parent, m=None, smooth=True):
@@ -190,28 +190,27 @@ def toaster():
             o.select_set(True); C.view_layer.objects.active = o; bpy.ops.object.convert(target='MESH'); o = link(C.object, t, m, False); o.rotation_euler.x = pi / 2; o.location.z = .02
     tube(b, 'ink', [(-.2, .22, .08), (-.24, .36, .02), (-.1, .46, -.05), (-.02, .56, .03)], .017); box(b, 'ink', (-.01, .58, .04), (.08, .07, .06), .015)
     face(b, w, (0, -.2, .33), .13, .096, 'pink'); limbs(r, b, w, .17, (.37, -.04, .2), 'steel')
-# ---------- Wattson ----------
-def lamp():
-    w = 'lamp'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
-    lathe(b, 'brass', smooth_profile([(0, 0), (.24, 0), (.265, .025), (.22, .06), (.1, .085), (.055, .13), (.085, .18), (.05, .23), (.04, .42), (0, .43)]))
-    sh = empty(w + '_shade', b, (0, 0, .36)); n = 40; vs = []; rows = 10
-    for side, off in ((0, 0), (1, -.012)):
-        for j in range(rows + 1):
-            t = j / rows; R = .4 - .19 * t - .035 * math.sin(t * pi) + off
-            for i in range(n * 4):
-                a = i * 2 * pi / (n * 4); q = R * (1 + .012 * math.cos(a * n)); vs.append((q * math.cos(a), q * math.sin(a), .02 + .5 * t))
-    k = n * 4; fs = [(s0 + j * k + i, s0 + j * k + (i + 1) % k, s0 + (j + 1) * k + (i + 1) % k, s0 + (j + 1) * k + i) for s0 in (0, (rows + 1) * k) for j in range(rows) for i in range(k)]
-    fs = [f if i < len(fs) // 2 else f[::-1] for i, f in enumerate(fs)]
-    me = bpy.data.meshes.new('shade'); me.from_pydata(vs, [], fs); o = bpy.data.objects.new('shade', me); C.collection.objects.link(o); link(o, sh, 'shade')
-    ring(sh, 'cream', (0, 0, .02), .4, .017); ring(sh, 'cream', (0, 0, .52), .212, .015)
-    for i in range(28):
-        a = i * 2 * pi / 28; ball(sh, 'cream', (math.cos(a) * .4, math.sin(a) * .4, -.028), (.016, .016, .024), 10)
-    ball(b, 'bulb', (0, 0, .56), (.1, .1, .125)); lathe(b, 'steel', [(.045, .41), (.05, .43), (.05, .47), (.04, .48)], 24)
-    pl = empty(w + '_pull', sh, (.2, -.2, .03))
-    for i in range(6): ball(pl, 'gold', (0, 0, -.03 - i * .026), .011, 10)
-    ball(pl, 'gold', (0, 0, -.2), (.022, .022, .032), 14)
-    tube(b, 'ink', [(0, .22, .03), (.08, .36, -.04), (-.08, .48, -.06), (.02, .62, -.03)], .015); box(b, 'ink', (.02, .65, -.02), (.08, .08, .06), .015)
-    face(sh, w, (0, -.315, .265), .115, .09, 'shade', -.34); limbs(r, b, w, .12, (.07, -.02, .3), 'brass')
+# ---------- Admiral Squeak ----------
+def duck():
+    w = 'duck'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
+    blob(b, 'duck', [((0, .05, .2), (.33, .37, .2)), ((0, -.1, .23), (.27, .25, .2)), ((0, .3, .29), (.2, .17, .13))] + chain((0, .34, .3), (0, .5, .5), .15, .05, 22), .014, 10, .5)
+    blob(b, 'duck', [((0, -.05, .4), (.17, .17, .12)), ((0, -.06, .6), (.27, .255, .25))], .014, 6, .5)
+    for s in (1, -1):  # moulded wings
+        k = blob(b, 'duckwing', [((s * .32, .06, .25), (.05, .2, .11)), ((s * .345, .2, .3), (.04, .13, .075)), ((s * .35, .3, .345), (.03, .08, .045))], .012, 6, .5)
+    hat = empty(w + '_lid', b, (0, -.03, .825)); hat.rotation_euler = (-.1, .1, 0)
+    lathe(hat, 'navy', [(0, -.02), (.18, -.02), (.19, 0), (.19, .06), (.18, .07)]); ring(hat, 'gold', (0, 0, .058), .188, .013)
+    lathe(hat, 'cream', smooth_profile([(.18, .06), (.235, .105), (.245, .14), (.19, .175), (.08, .185), (0, .186)]))
+    k = blob(hat, 'ink', [((0, -.17, -.012), (.15, .1, .014))], .009, 3); k.rotation_euler.x = .12
+    ball(hat, 'gold', (0, -.2, .045), (.036, .018, .036), 16); ball(hat, 'gold', (0, -.198, .085), (.016, .012, .022), 12)
+    for s in (1, -1): ball(hat, 'gold', (s * .05, -.194, .04), (.03, .012, .013), 12)
+    face(b, w, (0, -.27, .645), .102, .086, 'duck')
+    f = bpy.data.objects[w + '_face']
+    blob(f, 'beak', [((0, -.09, -.125), (.15, .13, .034)), ((0, -.03, -.105), (.1, .1, .05))], .009, 5, .5)
+    sm = bpy.data.objects[w + '_smile']; sm.location = (0, -.232, -.128)
+    for n in 'LR': q = bpy.data.objects[f'{w}_brow{n}']; q.location.y, q.location.z = -.03, .118
+    op = bpy.data.objects[w + '_open']; op.location = (0, -.15, -.185)
+    ball(op, 'beak', (0, .02, -.035), (.1, .07, .045), 20)
+    limbs(r, b, w, .13, (.31, -.12, .3), 'beak')
 # ---------- The cat ----------
 def cat():
     w = 'cat'; r = empty(w); b = empty(w + '_body', r)
@@ -229,7 +228,7 @@ def cat():
         q = empty(f'{w}_paw{n}', a, (0, -.55, -.05)); blob(q, 'pale', [((0, 0, 0), (.2, .19, .15))] + [((x, -.15, -.02), .083) for x in (-.12, 0, .12)], .022, 5, .5)
     t = empty(w + '_tail', b, (.2, .6, .4)); blob(t, 'fur', chain((0, 0, 0), (.5, .4, .1), .16, .15) + chain((.5, .4, .1), (.75, .4, .7), .15, .14) + chain((.75, .4, .7), (.55, .35, 1.2), .14, .11), .04, 8, .5)
 
-cast = [teapot, cactus, toaster, lamp, cat]
+cast = [teapot, cactus, toaster, duck, cat]
 for f in cast: f()
 # One mesh per moving part keeps the game fast on phones.
 for e in [o for o in bpy.data.objects if o.type == 'EMPTY']:
@@ -243,7 +242,7 @@ tris = {e.name: sum(len(p.vertices) - 2 for o in e.children_recursive if o.type 
 print('TRIS', tris, 'KB', os.path.getsize(out) // 1024)
 
 # ---------- Preview pictures ----------
-for i, n in enumerate(('lamp', 'toaster', 'cactus', 'teapot')): bpy.data.objects[n].location.x = (i - 1.5) * 1.3
+for i, n in enumerate(('duck', 'toaster', 'cactus', 'teapot')): bpy.data.objects[n].location.x = (i - 1.5) * 1.3
 bpy.data.objects['cat'].location = (0, 2.6, -.1)
 bpy.ops.mesh.primitive_plane_add(size=40); link(C.object, None, None); fl = mat('floor', '#e9d3ad', .7); C.object.data.materials.append(fl)
 W = bpy.data.worlds.new('w'); C.scene.world = W; W.node_tree.nodes['Background'].inputs[0].default_value = (.16, .3, .33, 1); W.node_tree.nodes['Background'].inputs[1].default_value = .9

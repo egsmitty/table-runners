@@ -79,7 +79,7 @@ const sounds = {
   voice0: () => (tone(1500, 2300, 260, { gain: 0.06 }), tone(2300, 2100, 300, { gain: 0.05, delay: 240 })),
   voice1: () => [0, 110, 220].forEach((delay, i) => tone(180 + i * 40, 260 + i * 60, 90, { type: 'sawtooth', gain: 0.07, delay })),
   voice2: () => (noise(50, 2500, 0.5), tone(700, 1400, 120, { type: 'square', gain: 0.05, delay: 60 }), tone(1870, 1870, 300, { gain: 0.08, delay: 190 })),
-  voice3: () => [0, 90, 260].forEach((delay) => tone(120, 118, 70, { type: 'sawtooth', gain: 0.12, delay })),
+  voice3: () => (tone(900, 1900, 110, { type: 'triangle', gain: 0.14 }), tone(1900, 1000, 150, { type: 'triangle', gain: 0.12, delay: 110 }), tone(1000, 2100, 130, { type: 'triangle', gain: 0.12, delay: 330 }), tone(2100, 850, 200, { type: 'triangle', gain: 0.1, delay: 460 })), // a squeaky toy
   card: () => noise(70, 2400, 0.2),
   coin: () => (tone(980, 980, 80, { gain: 0.08 }), tone(1310, 1310, 220, { delay: 80, gain: 0.08 })),
 };

@@ -65,7 +65,7 @@ test('gadgets: cork, pepper, honey and the switch', () => {
   assert.equal(racers[3].y, 0, 'honey eats two cards');
   run(game.race, 1);
   assert.equal(racers[3].y, 1);
-  g.fire(game, 3, 1); // swaps with the racer just ahead, here Wattson
+  g.fire(game, 3, 1); // swaps with the racer just ahead, here Admiral Squeak
   g.advance(game);
   assert.deepEqual([racers[1].y, racers[1].lane, racers[3].lane], [1, 4, 2]);
 });

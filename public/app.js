@@ -6,7 +6,7 @@ import { setBoost, setSong } from '/music.js';
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
-const EPITHETS = ['Full of tea and opinions', 'Hugs at your own risk', 'Two slots, no brakes', 'Not the brightest, but close'];
+const EPITHETS = ['Full of tea and opinions', 'Hugs at your own risk', 'Two slots, no brakes', 'Commands a very small bath'];
 const GADGETS = {
   cork: ['🍾', 'Champagne cork', '3 squares forward'],
   pepper: ['🌶️', 'Pepper mill', 'Sneeze: 2 squares back'],

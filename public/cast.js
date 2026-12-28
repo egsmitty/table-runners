@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const COLORS = ['#2f78c9', '#46a34a', '#ec4f93', '#f5a70f'];
-const WHO = ['teapot', 'cactus', 'toaster', 'lamp'];
+const WHO = ['teapot', 'cactus', 'toaster', 'duck'];
 // How each of them runs: steps per second, bounce, side-to-side waddle, forward lean, arm carriage.
 const STYLE = [
   { pace: 15, hop: 0.05, waddle: 0.2, lean: 0.1, spread: 0.9, swing: 0.5 },
   { pace: 19, hop: 0.09, waddle: 0.08, lean: 0.2, spread: 0.6, swing: 0.5 },
   { pace: 23, hop: 0.03, waddle: 0.06, lean: 0.32, spread: 0.35, swing: 1.2 },
-  { pace: 13, hop: 0.13, waddle: 0.12, lean: 0.22, spread: 0.5, swing: 1 },
+  { pace: 17, hop: 0.06, waddle: 0.26, lean: 0.12, spread: 1, swing: 0.6 },
 ];
 const MOOD = {
   calm: { lid: -0.18, tilt: -0.12, raise: 0, smile: 1, open: 0, pupil: 1 },
@@ -45,7 +45,6 @@ export async function loadCast() {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
     if (o.material.name === 'steel') o.material.roughness = 0.34; // no blinding chrome
-    if (o.material.name === 'shade') o.material.side = THREE.DoubleSide;
   });
 }
 
@@ -109,9 +108,9 @@ export class Racer {
     this.root.add(this.pose);
     const part = (n) => model.getObjectByName(`${who}_${n}`);
     this.p = { model };
-    for (const n of ['body', 'face', 'smile', 'open', 'lid', 'flower', 'shade', 'pull', 'toastA', 'toastB']) this.p[n] = part(n);
+    for (const n of ['body', 'face', 'smile', 'open', 'lid', 'flower', 'toastA', 'toastB']) this.p[n] = part(n);
     this.sides = [['L', 1], ['R', -1]].map(([n, s]) => ({ s, ...Object.fromEntries(['leg', 'knee', 'arm', 'elbow', 'hand', 'eye', 'pupil', 'lid', 'brow'].map((k) => [k, part(k + n)])) }));
-    for (const m of [this.p.smile, this.p.open]) m.position.z += [0.02, 0.02, 0.055, 0.01][i];
+    for (const m of [this.p.smile, this.p.open]) m.position.z += [0.02, 0.02, 0.055, 0][i];
     this.browY = this.sides[0].brow.position.y;
     this.bodyY = this.p.body.position.y;
     this.toastY = this.p.toastA?.position.y;
@@ -217,7 +216,7 @@ export class Racer {
       }
     }
 
-    // Loose parts: lid, flower, shade, toast and pull chain all lag behind the body.
+    // Loose parts: lid, captain's hat, flower and toast all lag behind the body.
     s.extra.target = running ? step * 0.06 : act === 'panic' ? 0.12 + step * 0.05 : 0;
     s.side.target = -THREE.MathUtils.clamp(this.vel.x * 0.06, -0.4, 0.4) + (running ? wave * 0.1 : 0);
     const extra = s.extra.step(dt);
@@ -227,8 +226,6 @@ export class Racer {
       p.lid.rotation.z = lean * 0.6;
     }
     if (p.flower) p.flower.rotation.set(extra * 2, 0, lean * 1.6);
-    if (p.shade) p.shade.rotation.set(extra * 0.5, 0, lean * 0.7);
-    if (p.pull) p.pull.rotation.set(s.leanX.v * 0.4, 0, lean * 2.4 + Math.sin(now / 500) * 0.08);
     if (p.toastA) {
       p.toastA.position.y = this.toastY + Math.max(-0.05, extra * 1.5);
       p.toastB.position.y = this.toastY + Math.max(-0.05, extra * 1.1 - lean * 0.1);

@@ -471,13 +471,13 @@ export async function createScene(canvas, hooks) {
       pace = 1;
       sound('smash');
       const p = r.root.position.clone().setY(FLOOR + 0.35);
-      const bits = [['#2f78c9', '#fff1d6', '#e8b23a'], ['#46a34a', '#d0703f', '#ff6fa3', '#4a2d20'], ['#ec4f93', '#dfe5ea', '#f3cb8a'], ['#ffb61f', '#c8923a', '#fff3c0']][r.index];
+      const bits = [['#2f78c9', '#fff1d6', '#e8b23a'], ['#46a34a', '#d0703f', '#ff6fa3', '#4a2d20'], ['#ec4f93', '#dfe5ea', '#f3cb8a'], ['#ffc21a', '#ff7a1a', '#22335f', '#fff1d6']][r.index];
       fx.shatter(p, bits, FLOOR + 0.06, 56);
       fx.puff(p, { color: '#d8c2a4', count: 22, size: 0.35, force: 4, life: 1.1 });
       fx.ring(p, { color: '#fff2c4', size: 2.6 });
       if (r.index === 0) fx.drops(p, '#a8601f', 24, 6);
-      if (r.index === 3) fx.spark(p, { color: '#8fd6ff', count: 40, force: 7, life: 1 });
-      pop(['SMASH!', 'KRONK!', 'CLANG!', 'TINKLE!'][r.index], p, '#ff5d5d');
+      if (r.index === 3) (fx.drops(p, '#8fd6ff', 24, 6), sound('voice3')); // bathwater
+      pop(['SMASH!', 'KRONK!', 'CLANG!', 'SQUEEEAK!'][r.index], p, '#ff5d5d');
       hit(0.4);
       punch.flash = 0.35;
       r.root.visible = false;

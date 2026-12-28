@@ -174,7 +174,9 @@ export async function createScene(canvas, hooks, cast) {
   const tall = () => clamp(1.3 / camera.aspect, 0.9, 2.2);
   // `star` is the racer this shot is about: anyone standing in the way is hidden until it is over.
   // `low` shots look along the table from the finish, right through the cakes, so those go too.
+  let zoomed = false; // the zoom button: the whole table, and no close-ups
   function cut(eye, look, { fov = 40, ms = 1200, hard = true, star = null, low = false } = {}) {
+    if (zoomed) return;
     shot = { eye, look, fov, star, low, until: performance.now() + ms };
     if (!hard) return;
     cam.eye.copy(typeof eye === 'function' ? eye() : eye);
@@ -189,6 +191,7 @@ export async function createScene(canvas, hooks, cast) {
   }
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   function goal(now) {
+    if (zoomed) return { eye: V(3.2, 9 * tall(), -6.2 - 11.5 * tall()), look: V(0, -0.4, -5.6), fov: 42, k: 4 };
     if (shot && now < shot.until) return { eye: typeof shot.eye === 'function' ? shot.eye() : shot.eye, look: typeof shot.look === 'function' ? shot.look() : shot.look, fov: shot.fov, k: 7 };
     shot = null;
     const t = tall();
@@ -226,12 +229,13 @@ export async function createScene(canvas, hooks, cast) {
         t.done();
       }
     }
+    film(now);
     const pulse = beat(now);
     room.update(now, dt, pulse, quality);
     fx.update(dt);
     const lead = racers.filter((r) => r.live).sort((a, b) => a.root.position.z - b.root.position.z)[0];
     racers.forEach((r, i) => {
-      if (r.ghost) {
+      if (r.ghost && !rolling) {
         const s = i % 2 ? 1 : -1;
         const spot = V(s * 3.5, 1.5 + Math.sin(now / 700 + i) * 0.18, clamp((lead?.root.position.z ?? PODIUM_Z) + (i > 1 ? 1.9 : 0.4), PODIUM_Z, 0));
         const cake = mode === 'podium' && r.cake;
@@ -490,6 +494,7 @@ export async function createScene(canvas, hooks, cast) {
     for (const g of race.gravy) if (!puddles.has(key(g.lane, g.y))) addPuddle(g);
     board = structuredClone(race.racers);
     ended = race.over;
+    settled = race;
     const finalOrder = race.over ? ranking(race) : [];
     rushing = race.lap > 1 && !race.over;
     punch.speedGoal = 0;
@@ -557,6 +562,15 @@ export async function createScene(canvas, hooks, cast) {
       punch.speedGoal = 0;
     },
     async move(ev, r) {
+      if (r.action === 'down') {
+        // Flat on their back: a wriggle, one square.
+        sound('step');
+        r.mood = 'hurt';
+        fx.puff(r.root.position.clone().setY(0.08), { count: 5, size: 0.16, force: 1.2 });
+        await Promise.all([hop(r, at(ev.lane, ev.y), SHOW.move, 0.04), tween(SHOW.move, (t) => (r.pose.rotation.z = Math.sin(t * Math.PI * 4) * 0.22))]);
+        r.pose.rotation.z = 0;
+        return;
+      }
       say(r, 'run', 'run');
       sound('step');
       await hop(r, at(ev.lane, ev.y), SHOW.move, 0.1, (t) => t);
@@ -564,7 +578,7 @@ export async function createScene(canvas, hooks, cast) {
     },
     async shove(ev, r) {
       sound('bonk');
-      say(r, 'panic', 'panic');
+      say(r, r.action === 'down' ? 'down' : 'panic', 'panic');
       r.kick(-9);
       await hop(r, at(ev.lane, ev.y), SHOW.shove, 0.22);
     },
@@ -736,20 +750,9 @@ export async function createScene(canvas, hooks, cast) {
       r.mood = 'dizzy';
       await tween(SHOW.topple - 620, () => Math.random() < 0.25 && fx.spark(top(r, 0.7), { color: '#ffd34d', count: 1, force: 1.2, gravity: 0, life: 0.6 }));
     },
-    async rise(_ev, r) {
-      sound('pop');
-      r.kick(9);
-      await tween(480, (t) => {
-        r.pose.rotation.x = (-Math.PI / 2) * (1 - outBack(t));
-        r.lift = 0.27 * (1 - t) + Math.sin(t * Math.PI) * 0.5;
-      });
-      say(r, 'idle', 'run');
-      pop('GOT UP!', top(r, 0.9), '#7be08a');
-      await wait(SHOW.rise - 540);
-    },
     async turn(ev, r) {
       sound('spin');
-      say(r, 'panic', 'dizzy');
+      say(r, r.action === 'down' ? 'down' : 'panic', 'dizzy');
       const to = heading(ev.dir);
       const from = r.root.rotation.y;
       await tween(700, (t) => (r.root.rotation.y = from + (to + Math.PI * 2 - from) * smooth(t)));
@@ -833,12 +836,12 @@ export async function createScene(canvas, hooks, cast) {
     },
     async cork(ev, r) {
       setSticky(r.index, false);
-      say(r, 'panic', 'panic');
+      const flat = r.action === 'down' ? -Math.PI / 2 : 0; // they land the way they took off
+      say(r, flat ? 'down' : 'panic', 'panic');
       const b = stage('bottle');
       const cork = part(b, 'cork');
       const from = r.root.position.clone();
       const base = from.clone().add(V(0.8, 0.12, 0.8)); // behind them, aimed at the finish
-      r.pose.rotation.x = r.lift = 0;
       cut(() => V(from.x + 2.5, 1.25, from.z - 2.9 * tall()), () => r.root.position.clone().setY(0.65 + r.root.position.y * 0.75), { fov: 50, ms: 1500, star: r, low: true });
       await tween(560, (t) => {
         b.position.copy(base).setY(base.y + (1 - outBack(Math.min(t * 1.8, 1))) * 3);
@@ -858,7 +861,7 @@ export async function createScene(canvas, hooks, cast) {
       scene.attach(cork); // they ride it
       cork.scale.setScalar(1.5);
       await Promise.all([hop(r, to, 840, 2.6, (t) => t), tween(840, (t) => {
-        r.pose.rotation.x = Math.PI * 2 * smooth(t);
+        r.pose.rotation.x = flat + Math.PI * 2 * smooth(t);
         cork.position.copy(r.root.position).add(V(0, -0.12 - t * 0.25, 0.25 + t * 0.5));
         cork.rotation.x = t * 9;
         b.position.set(base.x, base.y, base.z + outBack(Math.min(1, t * 2)) * 0.5);
@@ -867,7 +870,8 @@ export async function createScene(canvas, hooks, cast) {
         if (t < 0.5) fx.spark(spray, { color: '#ffe9a8', count: 3, force: 5, life: 0.6 });
       })]);
       punch.speedGoal = 0;
-      r.pose.rotation.x = r.pose.rotation.z = 0;
+      r.pose.rotation.x = flat;
+      r.pose.rotation.z = 0;
       r.air = false;
       scene.remove(cork);
       b.leave();
@@ -878,7 +882,8 @@ export async function createScene(canvas, hooks, cast) {
       const m = stage('mill');
       const head = part(m, 'top');
       const p = r.root.position.clone();
-      say(r, 'panic', 'dizzy');
+      const flat = r.action === 'down' ? -Math.PI / 2 : 0;
+      say(r, flat ? 'down' : 'panic', 'dizzy');
       sound('grind');
       closeUp(r, 1350, { side: 1.2, far: 3.2, look: 0.95, height: 1.1 });
       m.scale.setScalar(0.72);
@@ -891,15 +896,15 @@ export async function createScene(canvas, hooks, cast) {
       m.leave();
       r.mood = 'hurt';
       sound('inhale');
-      await tween(380, (t) => (r.pose.rotation.x = -0.45 * smooth(t)));
+      await tween(380, (t) => (r.pose.rotation.x = flat - 0.45 * smooth(t)));
       sound('sneeze');
       pop('ACHOO!', top(r, 0.9), '#c9f06a');
       hit(0.3, p);
       r.kick(-14);
-      r.pose.rotation.x = 0.35;
+      r.pose.rotation.x = flat + 0.35;
       fx.puff(V(p.x, 0.6, p.z - 0.5), { color: '#e8ffd0', count: 26, size: 0.28, force: 4 });
       punch.speedGoal = 0.7;
-      await tween(SHOW.sneeze - 1160, (t) => (r.pose.rotation.x = 0.35 * (1 - t)));
+      await tween(SHOW.sneeze - 1160, (t) => (r.pose.rotation.x = flat + 0.35 * (1 - t)));
       punch.speedGoal = 0;
     },
     async swap(ev, r) {
@@ -1271,7 +1276,7 @@ export async function createScene(canvas, hooks, cast) {
     hit(0.16, r.root.position);
     fx.puff(r.root.position.clone().setY(0.08), { count: 14, size: 0.22, force: 3 });
     fx.ring(r.root.position, { size: 1.7 });
-    r.action = 'idle';
+    if (r.action !== 'down') r.action = 'idle';
   }
 
   async function perform(race) {
@@ -1289,6 +1294,7 @@ export async function createScene(canvas, hooks, cast) {
     await wait(revealTime(race.card));
     for (const [n, ev] of events.entries()) {
       const r = racers[ev.i];
+      if (ev.e in HIGHLIGHTS) marks.push({ ...ev, t: performance.now() });
       hooks.event(ev, race, board);
       await act[ev.e]?.(ev, r, race);
       applyEvent(board, ev);
@@ -1300,6 +1306,105 @@ export async function createScene(canvas, hooks, cast) {
     }
     pointAt(null);
     snap(race);
+  }
+
+  /* ---------- The winner's show: a replay, and then a tour of the room ---------- */
+  const HIGHLIGHTS = { kick: 5, roll: 4, fall: 3, cork: 2, trample: 1, finish: 0 };
+  const TAIL = { kick: 2900, roll: 3300, fall: 1850, cork: 1500, trample: 1500, finish: 1250 };
+  let tape = []; // where everybody was, 30 times a second, while cards were played
+  let marks = []; // what happened when
+  let settled = null; // the race as it stands, to go back to after a replay
+  let rolling = false;
+  let showing = 0;
+  function film(now) {
+    if (mode !== 'race' || !working || now - (tape.at(-1)?.t ?? 0) < 32) return;
+    tape.push({ t: now, all: racers.map((r) => ({
+      at: r.root.position.toArray(), turn: r.root.rotation.toArray(), pose: r.pose.rotation.toArray(), size: r.root.scale.x,
+      seen: r.root.visible, ghost: r.ghost, still: { lift: r.lift, live: r.live, air: r.air, action: r.action, mood: r.mood },
+    })) });
+  }
+  function show(frame) {
+    racers.forEach((r, i) => {
+      const f = frame.all[i];
+      if (r.ghost !== f.ghost) r.setGhost(f.ghost);
+      r.root.position.fromArray(f.at);
+      r.root.rotation.fromArray(f.turn);
+      r.pose.rotation.fromArray(f.pose);
+      r.root.scale.setScalar(f.size);
+      r.root.visible = f.seen;
+      r.scarf.mesh.visible = f.seen && !f.ghost;
+      Object.assign(r, f.still);
+    });
+  }
+  function endShow() {
+    showing++;
+    shot = null;
+    if (!rolling) return;
+    rolling = false;
+    hooks.replay(null);
+    snap(settled);
+  }
+  // The two wildest moments, in order, and then whoever ran over the line first.
+  function highlights() {
+    const best = [];
+    for (const m of marks.filter((m) => m.e !== 'finish').sort((a, b) => HIGHLIGHTS[b.e] - HIGHLIGHTS[a.e] || b.t - a.t)) if (best.length < 2 && best.every((o) => Math.abs(o.t - m.t) > 4500)) best.push(m);
+    const win = marks.find((m) => m.e === 'finish' && m.place === 1 && !m.last);
+    return [...best.sort((a, b) => a.t - b.t), ...(win ? [win] : [])]
+      .map((m) => ({ ...m, frames: tape.filter((f) => f.t > m.t - (m.e === 'finish' ? 1700 : 1100) && f.t < m.t + TAIL[m.e]) }))
+      .filter((m) => m.frames.length > 15);
+  }
+  async function showcase(replay) {
+    endShow();
+    const me = showing;
+    const on = () => me === showing && mode === 'podium';
+    for (const [n, m] of replay ? highlights().entries() : []) {
+      const r = racers[m.i];
+      const { frames } = m;
+      const from = new THREE.Vector3(...frames[0].all[m.i].at);
+      const inward = from.x > 0 ? -1 : 1;
+      const ms = (frames.at(-1).t - frames[0].t) * 1.3;
+      rolling = true;
+      show(frames[0]);
+      hooks.replay(m);
+      sound('whoosh');
+      const begin = performance.now();
+      const turn = () => (calm ? 0.5 : (performance.now() - begin) / ms);
+      // From behind and inside, so that a fall goes away from the camera and a finish runs at the cakes.
+      cut(() => V(from.x + inward * (2.6 - turn() * 1.8), 1.35 + turn() * 0.9, (m.e === 'finish' ? r.root.position.z : from.z) + (2.4 + n * 0.2) * Math.sqrt(tall())), () => r.root.position.clone().setY(Math.max(-1.2, r.root.position.y) + 0.55), { fov: 46, ms: ms + 200, star: r });
+      await tween(ms, (t) => {
+        if (!on()) return;
+        const now = lerp(frames[0].t, frames.at(-1).t, t);
+        show(frames.find((f) => f.t >= now) ?? frames.at(-1));
+      });
+      if (!on()) return;
+    }
+    if (rolling) {
+      rolling = false;
+      hooks.replay(null);
+      snap(settled);
+      shot = null;
+      cheer(1);
+    }
+    if (calm) return;
+    const champion = podiumSpot(1);
+    const far = Math.sqrt(tall());
+    const tour = [
+      [6000, (t) => V(champion.x + Math.sin(t * 2.2 - 1.1) * 3.1 * far, champion.y + 1.25, champion.z - Math.cos(t * 2.2 - 1.1) * 3.1 * far), () => V(champion.x, champion.y + 0.55, champion.z)],
+      [6500, (t) => V(1.6 - t * 2.4, 1.5 + Math.sin(t * Math.PI) * 1.6, lerp(3.5, PODIUM_Z + 4.6 * far, smooth(t))), () => V(0, 0.9, PODIUM_Z)],
+      [5500, (t) => V(-0.6, 1.9, lerp(-2, -8, t)), (t) => V(5.6, 0.6, lerp(-3.5, -9.5, t))],
+      [6500, (t) => V(Math.sin(t * 1.6 - 0.8) * 8, 6.2, 2.5), () => V(0, 0.2, -7)],
+    ];
+    await wait(3200);
+    while (on()) for (const [ms, eye, look] of tour) {
+      const begin = performance.now();
+      const t = () => clamp((performance.now() - begin) / ms, 0, 1);
+      cut(() => eye(t()), () => look(t()), { fov: 44, ms });
+      await wait(ms);
+      if (!on()) return;
+      shot = null; // back to the cakes for a while
+      await wait(3600);
+      if (!on()) return;
+    }
   }
 
   /* ---------- Entrances ---------- */
@@ -1394,7 +1499,7 @@ export async function createScene(canvas, hooks, cast) {
       if (next.some((who, i) => racers[i].who !== who)) seat(next);
     },
     setMode(m) {
-      if (m !== mode) shot = null;
+      if (m !== mode) endShow();
       mode = m;
       partying = m === 'podium';
       if (m !== 'line') focus = null;
@@ -1418,6 +1523,9 @@ export async function createScene(canvas, hooks, cast) {
       if (number !== raceNo || race.seq < seq) {
         queue = [];
         if (working) await working;
+        endShow();
+        tape = [];
+        marks = [];
         raceNo = number;
         seq = latest = race.seq;
         snap(race);
@@ -1431,6 +1539,9 @@ export async function createScene(canvas, hooks, cast) {
     },
     // A new table starts from nothing.
     reset() {
+      endShow();
+      tape = [];
+      marks = [];
       introduced = raceNo = 0;
       seq = latest = -1;
       queue = [];
@@ -1452,6 +1563,15 @@ export async function createScene(canvas, hooks, cast) {
       for (let i = 0; i < 6; i++) setTimeout(() => (fx.confetti(V((i % 2 ? 1 : -1) * 2.6, 0.5, PODIUM_Z), 60, 8, 0.02, 6), sound('camera')), i * 260);
       sound('cheer');
       cheer(1);
+    },
+    showcase,
+    get canReplay() {
+      return highlights().length > 0;
+    },
+    zoom() {
+      zoomed = !zoomed;
+      shot = null;
+      return zoomed;
     },
     stats: () => ({ quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
   };

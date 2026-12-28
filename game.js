@@ -19,19 +19,20 @@ export const GADGETS = ['pepper', 'switch', 'honey', 'wrap', 'horn'];
 
 // Every slip can be taken safe or risky. For a racer: what 1st, 2nd, 3rd and 4th pay. Nobody loses coins on a racer.
 const SLIP_PAY = [
-  { safe: [7, 4, 2, 0], bold: [10, 1, 0, 0] },
-  { safe: [6, 3, 1, 0], bold: [8, 0, 0, 0] },
-  { safe: [4, 3, 1, 0], bold: [6, 0, 0, 0] },
+  { safe: [7, 5, 3, 0], bold: [10, 2, 1, 0] },
+  { safe: [6, 4, 2, 0], bold: [8, 2, 1, 0] },
+  { safe: [5, 3, 2, 0], bold: [6, 2, 1, 0] },
 ];
 // Side bets: what being right and being wrong pays, for yes and for no. Only a risky one can cost you coins.
 // Priced with scripts/balance.mjs, so that each is worth about the same as a racer.
 // Safe is worth a little more on average: big swings win evenings, so equal averages would make risky the only sensible choice.
 const kicked = (r) => r.racers.filter((x) => x.out).length;
+// Two of these are drawn for each race.
 export const SIDE = {
-  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [7, 0], bold: [11, -3] }, no: { safe: [5, 0], bold: [6, -3] } },
-  clean: { test: (r) => r.clean, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [7, -4] } },
-  slip: { test: (r) => r.slipped, yes: { safe: [7, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
-  dinner: { test: (r) => r.rushed, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [7, 0], bold: [10, -2] } },
+  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [8, 0], bold: [12, -2] } },
+  clean: { test: (r) => r.clean, yes: { safe: [5, 0], bold: [8, -3] }, no: { safe: [5, 0], bold: [8, -3] } },
+  slip: { test: (r) => r.slipped, yes: { safe: [8, 0], bold: [12, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
+  dinner: { test: (r) => r.rushed, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [5, 0], bold: [7, -3] } },
 };
 
 export function shuffle(list, rnd = randomInt) {
@@ -72,7 +73,7 @@ function settle(race, i, by, how) {
   const x = race.racers[i];
   if (x.y >= LENGTH) {
     x.place = ++race.placed;
-    if (!race.falls) race.clean = true;
+    if (race.falls < 2) race.clean = true;
     race.events.push({ e: 'finish', i, place: x.place });
   } else if (x.lane < 0 || x.lane >= LANES || x.y < -BACK) {
     x.out = ++race.falls;
@@ -171,7 +172,7 @@ function leap(race, i, squares) {
   const x = race.racers[i];
   const y = Math.min(x.y + squares, LENGTH);
   race.events.push({ e: 'cork', i, lane: x.lane, y });
-  Object.assign(x, { y, down: false, stuck: 0 });
+  Object.assign(x, { y, stuck: 0 });
   settle(race, i);
   runOver(race, i);
   moveClear(race, i, 1);
@@ -300,10 +301,10 @@ export function flip(race, rnd = randomInt) {
     moveClear(race, lead, -1);
   } else if (card.k === 'bell') {
     race.events.push({ e: 'bell' });
-    spare(race, byDistance(race).filter((i) => race.racers[i].down || race.racers[i].stuck).map((i) => ({ i, why: race.racers[i].down ? 'down' : 'honey' })));
+    spare(race, byDistance(race).filter((i) => race.racers[i].stuck).map((i) => ({ i, why: 'honey' })));
     for (const i of byDistance(race)) {
       const o = race.racers[i];
-      if (!running(o) || o.down || o.stuck) continue;
+      if (!running(o) || o.stuck) continue;
       step(race, i, 0, o.dir);
       moveClear(race, i, o.dir);
     }
@@ -334,17 +335,15 @@ export function flip(race, rnd = randomInt) {
     x.stuck--;
     race.events.push({ e: 'stuck', i: card.r, left: x.stuck });
   } else if (card.k === 'trip') topple(race, card.r);
-  else if (x.down) {
-    x.down = false;
-    race.events.push({ e: 'rise', i: card.r });
-  } else if (card.k === 'turn') {
+  else if (card.k === 'turn') {
     x.dir *= -1;
     race.events.push({ e: 'turn', i: card.r, dir: x.dir });
   } else if (card.k === 'veer') {
     step(race, card.r, card.d, x.dir);
     moveClear(race, card.r, x.dir);
   } else {
-    for (let n = card.n + race.lap - 1; n > 0 && running(x); n--) step(race, card.r, 0, x.dir); // sugar rush: one more square
+    // On the floor you can only crawl: one square, whatever the card says. Only a second wind gets you up.
+    for (let n = x.down ? 1 : card.n + race.lap - 1; n > 0 && running(x); n--) step(race, card.r, 0, x.dir); // sugar rush: one more square
     moveClear(race, card.r, x.dir);
   }
   finishStep(race);
@@ -391,7 +390,7 @@ function nextRace(game) {
   for (const p of game.players) Object.assign(p, { slips: [], hand: rest.splice(0, HAND), gadget: GADGETS[randomInt(GADGETS.length)], planted: null, ready: false, gain: 0 });
   game.market = [
     ...SLOTS.flatMap((r) => SLIP_PAY.map((pay, tier) => ({ id: `r${r}-${tier}`, r, tier, ...pay, risky: false, owner: null }))),
-    ...Object.entries(SIDE).flatMap(([side, s]) => ['yes', 'no'].map((a) => ({ id: `${side}-${a}`, side, yes: a === 'yes', ...s[a], risky: false, owner: null }))),
+    ...shuffle(Object.entries(SIDE)).slice(0, 2).flatMap(([side, s]) => ['yes', 'no'].map((a) => ({ id: `${side}-${a}`, side, yes: a === 'yes', ...s[a], risky: false, owner: null }))),
   ];
   game.race = newRace(game.deck);
   const n = game.players.length;

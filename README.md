@@ -18,7 +18,7 @@ takes longer than 3 minutes (`TURN_MS`) gets that one choice made for them.
 
 Three races: a civilised supper, a thunderstorm and a midnight disco. Each has more wild cards and the last
 pays double. Each race goes: everyone sneaks in a card, everyone bets twice (the second time in
-reverse order), then the cards play out. Everyone gets a gadget per race and one table thump per game, to use at the one
+reverse order), then the cards play out. After each race a replay shows the wildest moments. Everyone gets a gadget per race and one table thump per game, to use at the one
 moment when the race stops for meddling. The second time through the deck is a sugar rush.
 
 ## How it works
@@ -49,5 +49,5 @@ Any host that runs a long-lived Node process works, such as Render: build `npm i
 ## Bets
 
 - Every slip can be taken safe or risky. Racers never cost you coins; 4th simply pays nothing.
-- Side bets are yes or no questions. Only a risky one that turns out wrong costs coins.
+- Side bets are yes or no questions; two of the four are drawn for each race. Only a risky one that turns out wrong costs coins.
 - Payouts live at the top of `game.js`. `node scripts/balance.mjs` shows how often each side bet comes true and what each slip pays on average; keep those averages close together.

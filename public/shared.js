@@ -24,7 +24,7 @@ export const REVEAL = 1500;
 export const STUNT = 2000; // a gadget or a thump: who did it, and to whom
 const REST = 350;
 export const SHOW = {
-  move: 300, shove: 300, trample: 1200, kick: 1100, roll: 1500, recover: 1300, fall: 3200, finish: 1900, topple: 1200, rise: 1000, turn: 1100, slip: 700, dud: 900, stuck: 1100,
+  move: 300, shove: 300, trample: 1200, kick: 1100, roll: 1500, recover: 1300, fall: 3200, finish: 1900, topple: 1200, turn: 1100, slip: 700, dud: 900, stuck: 1100,
   bell: 900, gravy: 320, tilt: 950, slide: 0, cat: 1700, rush: 2300,
   cork: 1700, sneeze: 1500, swap: 1900, honey: 1200, wrap: 1200, popped: 1100, horn: 900, baguette: 2300, encore: 1500, lazy: 1500, yank: 1700, fizzle: 1100, spared: 1100, end: 2600,
 };
@@ -56,13 +56,12 @@ export function applyEvent(racers, ev) {
     finish: () => (x.place = ev.place),
     topple: () => (x.down = true),
     yank: () => ev.hits.forEach((i) => (racers[i].down = true)),
-    rise: () => (x.down = false),
     turn: () => (x.dir = ev.dir),
     stuck: () => (x.stuck = ev.left),
     honey: () => (x.stuck = 2),
     wrap: () => (x.wrap = true),
     popped: () => (x.wrap = false),
-    cork: () => Object.assign(put(x, ev), { down: false, stuck: 0 }),
+    cork: () => Object.assign(put(x, ev), { stuck: 0 }),
     slide: () => put(x, ev),
     lazy: () => ev.to.forEach((to, i) => to && Object.assign(put(racers[i], to), { stuck: 0 })),
     swap() {

@@ -20,6 +20,8 @@
     <button id="help" class="round" aria-label="How to play">?</button>
     <button id="leave" class="round" aria-label="Leave the table">✕</button>
   </header>
+  <button id="zoom" class="round" hidden></button>
+  <div id="replay" hidden></div>
   <div id="title"></div>
   <div id="nameplate"></div>
   <div id="count"></div>
@@ -51,7 +53,7 @@
     </ul>
     <p>Each racer has three slips, and each is a little worse than the one before, so favourites are best taken early.</p>
     <h3>Side bets</h3>
-    <p>Say <b>yes or no</b> to a question about the race. One person can take each answer. Safe never costs you anything. Risky pays more, but <b>being wrong costs you coins</b>: it is the only way to lose any.</p>
+    <p>Each race draws <b>two of the four questions</b> at random. Say <b>yes or no</b> to one. One person can take each answer. Safe never costs you anything. Risky pays more, but <b>being wrong costs you coins</b>: it is the only way to lose any.</p>
     <h3>Reading the deck</h3>
     <ul>
       <li><b>👣 Squares:</b> how far a racer’s cards add up to. The finish is 11 squares away.</li>
@@ -64,7 +66,7 @@
     <h3>What can happen to a racer</h3>
     <ul>
       <li><b class="tag out">OUT</b> Off any edge is out for good. That includes the back edge, for anyone running the wrong way. There are 2 spare squares behind the start.</li>
-      <li><b class="tag down">DOWN</b> Toppled over, but not out. Their next card is used up getting back on their feet. If anything downs them again before that, they <b>roll off the table</b>.</li>
+      <li><b class="tag down">DOWN</b> Toppled over, but not out. They can only crawl: every move is 1 square, whatever the card says. Only their second wind gets them back on their feet. If anything downs them again before that, they <b>roll off the table</b>.</li>
       <li><b class="tag down">WRONG WAY</b> Dizzy. They run backwards until another dizzy card or their second wind turns them round.</li>
       <li><b>Second wind.</b> Every racer has exactly one in the deck. It gets them up, out of honey and facing the right way, and moves them 1 square.</li>
       <li><b>Run over.</b> Run into someone and you knock them down and carry on over them. If they were <b>already down</b>, you kick them off the table: out for good.</li>

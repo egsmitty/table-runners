@@ -23,10 +23,24 @@ test('one dash runs over somebody only once, and nobody ever shares a square', (
   assert.deepEqual([race.racers[0].down, race.racers[0].out, race.racers[1].y], [true, 0, 3]);
 });
 
-test('toppled racers spend a card getting up, and running backwards off the table is out', () => {
-  const race = run(stacked({ k: 'trip', r: 2 }, { k: 'go', r: 2, n: 3 }, { k: 'turn', r: 2 }, { k: 'go', r: 2, n: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'cat' }), 2);
-  assert.deepEqual([race.racers[2].down, race.racers[2].y], [false, 0]);
+test('on the floor every move is one square, and only a second wind gets you up', () => {
+  const race = run(stacked({ k: 'trip', r: 2 }, { k: 'go', r: 2, n: 3 }, { k: 'veer', r: 2, d: 1 }, { k: 'bell' }, { k: 'turn', r: 2 }, { k: 'go', r: 2, n: 2 }, { k: 'up', r: 2 }, { k: 'cat' }), 2);
+  const at = () => (({ lane, y, dir, down }) => [lane, y, dir, down])(race.racers[2]);
+  assert.deepEqual(at(), [3, 1, 1, true]);
+  run(race, 1);
+  assert.deepEqual(at(), [4, 2, 1, true], 'sidesteps still work');
+  run(race, 1);
+  assert.deepEqual(at(), [4, 3, 1, true], 'the bell too');
   run(race, 2);
+  assert.deepEqual(at(), [4, 2, -1, true], 'and turning round');
+  run(race, 1);
+  assert.deepEqual(at(), [4, 3, 1, false]);
+  const cork = run(stacked({ k: 'trip', r: 3 }, { k: 'bell' }, { k: 'rocket' }, { k: 'cat' }), 3);
+  assert.deepEqual([cork.racers[3].down, cork.racers[3].y], [true, 4]);
+});
+
+test('running backwards off the table is out', () => {
+  const race = run(stacked({ k: 'turn', r: 2 }, { k: 'go', r: 2, n: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'cat' }), 2);
   assert.deepEqual([race.racers[2].out, race.racers[2].y], [0, -2], 'two spare squares behind the start');
   run(race, 1);
   assert.ok(race.racers[2].out);
@@ -46,7 +60,7 @@ test('toppling twice without getting up means rolling off the table', () => {
   const race = run(stacked({ k: 'trip', r: 2 }, { k: 'trip', r: 2 }, { k: 'cat' }), 2);
   assert.ok(race.racers[2].out);
   assert.deepEqual(race.events.map((ev) => ev.e), ['roll', 'fall']);
-  const up = run(stacked({ k: 'trip', r: 2 }, { k: 'go', r: 2, n: 1 }, { k: 'trip', r: 2 }, { k: 'cat' }), 3);
+  const up = run(stacked({ k: 'trip', r: 2 }, { k: 'up', r: 2 }, { k: 'trip', r: 2 }, { k: 'cat' }), 3);
   assert.ok(up.racers[2].down && !up.racers[2].out, 'getting up in between saves them');
 });
 
@@ -73,7 +87,7 @@ test('only a risky side bet can cost coins', () => {
     const n = g.worth({ ...s, risky }, race);
     assert.ok(n >= 0 || (s.side && risky), s.id);
   }
-  const yes = market.find((s) => s.id === 'smash-yes'), no = market.find((s) => s.id === 'smash-no');
+  const [yes, no] = ['yes', 'no'].map((a) => ({ side: 'smash', yes: a === 'yes', ...g.SIDE.smash[a], risky: false }));
   assert.deepEqual([g.worth(yes, race), g.worth({ ...yes, risky: true }, race) < 0, g.worth(no, race) > 0], [0, true, true]);
 });
 
@@ -81,10 +95,22 @@ test('nobody can answer both yes and no', () => {
   const game = newGame(2);
   g.plant(game, 0, 0), g.plant(game, 1, 0);
   const a = g.turnOf(game);
-  g.bet(game, a, 'slip-yes', true);
-  assert.ok(game.market.find((s) => s.id === 'slip-yes').risky);
-  assert.ok(g.available(game.market, 1 - a).some((s) => s.id === 'slip-no'));
-  assert.ok(!g.available(game.market, a).some((s) => s.id === 'slip-no'));
+  const { side } = game.market.find((s) => s.side);
+  g.bet(game, a, `${side}-yes`, true);
+  assert.ok(game.market.find((s) => s.id === `${side}-yes`).risky);
+  assert.ok(g.available(game.market, 1 - a).some((s) => s.id === `${side}-no`));
+  assert.ok(!g.available(game.market, a).some((s) => s.id === `${side}-no`));
+});
+
+test('every race draws two different questions, and all four come up', () => {
+  const seen = new Set();
+  for (let i = 0; i < 100; i++) {
+    const sides = newGame(2).market.filter((s) => s.side);
+    const topics = new Set(sides.map((s) => s.side));
+    assert.deepEqual([sides.length, topics.size], [4, 2]);
+    topics.forEach((s) => seen.add(s));
+  }
+  assert.equal(seen.size, 4);
 });
 
 test('thumping while the deck waits to be shuffled is safe', () => {

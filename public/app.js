@@ -33,7 +33,7 @@ const GADGETS = {
 const REACTIONS = ['😂', '😱', '😭', '🎉', '🐈'];
 const SIDES = {
   smash: ['Smashing evening', '2 or more racers fall off'],
-  clean: ['Clean start', 'Somebody finishes before anybody falls off'],
+  clean: ['Early finish', 'Somebody finishes before 2 racers fall off'],
   slip: ['Gravy accident', 'Somebody slips in gravy'],
   dinner: ['Sugar rush', 'The deck runs out and is used again'],
 };
@@ -165,7 +165,9 @@ function sentence(c, race, racers) {
   const x = racers[c.r];
   const back = x?.dir < 0;
   if (x?.down && c.k === 'trip') return [`${n} trips while on the floor!`, ''];
-  if (x && !c.stunt && c.k !== 'up' && (x.stuck || x.down)) return [`${n}’s card, but they are ${x.stuck ? 'stuck in honey' : 'on the floor'}!`, ''];
+  if (x && !c.stunt && c.k !== 'up' && x.stuck) return [`${n}’s card, but they are stuck in honey!`, ''];
+  if (x?.down && c.k === 'go') return [`${n} crawls 1 square${back ? ' backwards' : ''}.`, 'On the floor every move is 1 square, until their second wind.'];
+  if (x?.down && c.k === 'veer') return [`${n} crawls sideways toward the ${side(c.d)}.`, 'Still on the floor until their second wind.'];
   return {
     go: () => [`${n} dashes ${c.n + rush}${back ? ' backwards' : ''}!`, back ? 'Still running the wrong way.' : rush ? 'Sugar rush: 1 extra square.' : ''],
     veer: () => [`${n} sidesteps toward the ${side(c.d)}.`, ''],
@@ -173,7 +175,7 @@ function sentence(c, race, racers) {
     up: () => [`${n} gets a second wind!`, x?.down || back || x?.stuck ? 'Back on track, and 1 square forward.' : '1 square forward.'],
     turn: () => [`${n} gets dizzy!`, ''],
     cat: () => ['The cat is after the leader!', ''],
-    bell: () => ['Dinner bell!', 'Everyone standing moves 1 square.'],
+    bell: () => ['Dinner bell!', 'Everyone moves 1 square.'],
     gravy: () => ['Gravy on the table!', 'Step in it and you topple over.'],
     baguette: () => ['Runaway baguette!', 'It rolls down one lane and topples whoever is there.'],
     encore: () => ['Encore!', 'The last racer card happens again.'],
@@ -242,11 +244,17 @@ const scene = await createScene($('view'), {
     $('nameplate').style.setProperty('--c', COLORS[i]);
     announce(lineFor('intro', i), 2, 2500);
   },
+  replay(m) {
+    $('replay').hidden = !m;
+    if (!m) return;
+    const [n, by] = [NAMES[m.i], NAMES[m.by]];
+    $('replay').replaceChildren(h('b', {}, 'REPLAY'), { kick: `${by} kicks ${n} off the table`, trample: `${by} runs over ${n}`, roll: `${n} rolls off`, fall: `${n} goes over the edge`, cork: `${n} flies`, finish: `${n} wins it!` }[m.e]);
+  },
   event(ev, race, racers) {
     const n = NAMES[ev.i];
     const by = NAMES[ev.by];
     const c = race.card ?? {};
-    const why = { honey: 'stuck in honey', down: 'lying down', blocked: 'blocked by a neighbour' };
+    const why = { honey: 'stuck in honey', blocked: 'blocked by a neighbour' };
     const fell = ev.edge === 'roll' ? `${n} rolls off the table!`
       : by ? `${by} kicks ${n} off the table!`
       : c.k === 'thump' ? `${cause} thump knocks ${n} off the table!`
@@ -262,7 +270,6 @@ const scene = await createScene($('view'), {
       topple: [`${n} topples over!`, 'Not out yet, but one more knock and they are.', 'down'],
       roll: [`${n} was already down!`, 'Down twice means rolling off the table.', 'out'],
       recover: [`${n} is back in the race!`, 'On their feet and facing the right way.', 'good'],
-      rise: [`${n} gets back up.`, 'That used up the card, so no other move.', 'down'],
       turn: ev.dir < 0 ? [`${n} is running the WRONG WAY!`, 'Until another dizzy card or their second wind.', 'down'] : [`${n} is running the right way again.`, '', 'good'],
       stuck: [`${n} is stuck in honey!`, ev.left ? `This card is wasted. ${plural(ev.left, 'more card')} until they are free.` : 'This card is wasted, but now they are free.', 'down'],
       wrap: [`${n} is wrapped up safely!`, 'The next knock does nothing.', 'good'],
@@ -279,14 +286,13 @@ const scene = await createScene($('view'), {
       end: [{ three: 'Three racers have finished.', last: 'Every place is taken.', nobody: racers.some((x) => x.place) ? 'Nobody is left on the table.' : 'Everybody has fallen off the table.', served: 'No cards left: dinner is served.' }[ev.why], 'The race is over.'],
     }[ev.e];
     if (lines) caption(...lines);
-    if (ev.e === 'rise') stamp('Used to get up');
     if (ev.e === 'stuck') stamp('Stuck in honey');
     if (ev.e === 'dud' || ev.e === 'fizzle') stamp('No effect');
     active = ev.i ?? active;
     drawBoard();
     const voice = {
       fall: [lineFor(pick(['falla', 'fallb']), ev.i), 2, 2500], finish: [lineFor(`finish${ev.place}`, ev.i), 2, 2500], rush: ['rush', 2],
-      end: !['three', 'last'].includes(ev.why) && [ev.why === 'served' ? 'served' : 'nobody', 1, 2600], turn: [lineFor(ev.dir < 0 ? 'back' : 'front', ev.i)], rise: [lineFor('rise', ev.i), 0], recover: [lineFor(racers[ev.i]?.down ? 'rise' : 'front', ev.i)], roll: [lineFor('topple', ev.i)],
+      end: !['three', 'last'].includes(ev.why) && [ev.why === 'served' ? 'served' : 'nobody', 1, 2600], turn: [lineFor(ev.dir < 0 ? 'back' : 'front', ev.i)], recover: [lineFor(racers[ev.i]?.down ? 'rise' : 'front', ev.i)], roll: [lineFor('topple', ev.i)],
       gravy: race.events[0] === ev && ['gravy', 0], trample: [lineFor('topple', ev.i)], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
     }[ev.e] ?? (['slip', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'baguette', 'encore', 'wrap', 'popped', 'horn', 'fizzle'].includes(ev.e) ? [ev.e] : null);
     if (c.k === 'trade' && ev.e === 'swap') announce('trade');
@@ -329,7 +335,7 @@ function drawBoard() {
 
 function home(text, form = true) {
   document.body.dataset.phase = 'home';
-  $('bar').hidden = true;
+  $('bar').hidden = $('zoom').hidden = true;
   $('card').replaceChildren();
   caption('');
   scene.setMode('line');
@@ -406,6 +412,13 @@ const muteIcon = () => {
   $('voice').textContent = announcing() ? '📣' : '🤐';
   $('voice').setAttribute('aria-pressed', announcing());
 };
+const zoomIcon = (wide) => {
+  $('zoom').textContent = wide ? '+' : '−';
+  $('zoom').title = wide ? 'Zoom in' : 'Zoom out';
+  $('zoom').setAttribute('aria-label', wide ? 'Zoom back in' : 'Zoom out to the whole table');
+};
+$('zoom').onclick = () => zoomIcon(scene.zoom());
+zoomIcon(false);
 $('voice').onclick = () => (toggleAnnouncer(), muteIcon());
 $('mute').onclick = () => {
   if (toggleMute()) hush();
@@ -456,6 +469,7 @@ socket.on('state', (next) => {
     if (partyDue && state.phase === 'payout') {
       partyDue = false;
       if (state.race.racers.some((x) => !x.out)) scene.party();
+      setTimeout(() => state?.phase === 'payout' && scene.showcase(true), 2600);
     }
   });
 });
@@ -469,7 +483,10 @@ function enter(before) {
   $('panel').scrollTop = 0;
   if (phase === 'plant') announce('sneak', 1, 3000);
   if (phase === 'bet' && before) announce('bet', 1, 2500);
-  if (phase === 'final') announce('champion', 2, 3000);
+  if (phase === 'final') {
+    announce('champion', 2, 3000);
+    if (before) scene.party(), scene.showcase(false);
+  }
   if (phase !== 'race') $('card').replaceChildren();
   if (phase !== 'bet' && phase !== 'race') caption('');
 }
@@ -519,7 +536,7 @@ function render() {
   const { phase } = state;
   const racing = phase === 'race' || (phase === 'payout' && scene.busy); // let the last card play out first
   document.body.dataset.phase = racing ? 'race' : phase;
-  $('bar').hidden = false;
+  $('bar').hidden = $('zoom').hidden = false;
   $('race-label').textContent = phase === 'lobby' ? 'Table Runners' : `Race ${state.raceNo}/${state.races}${MULT[state.raceNo - 1] > 1 ? ` · ×${MULT[state.raceNo - 1]}` : ''}`;
   scene.setMode(racing ? 'race' : phase === 'payout' || phase === 'final' ? 'podium' : 'line');
   if (!racing && phase !== 'bet') caption('');
@@ -602,7 +619,8 @@ function betView() {
     const slips = state.market.filter((s) => s.r === r);
     const best = slips.find((s) => state.open.includes(s.id));
     const takers = slips.filter((s) => s.owner !== null).map((s) => nameOf(s.owner));
-    return h('div', { className: 'racer', css: { '--c': COLORS[r] } }, h('button', { className: 'face', 'aria-label': `Look at ${name}`, onclick: () => scene.focus(r), onpointerenter: (e) => e.pointerType === 'mouse' && scene.focus(r) }, h('img', { src: FACES[r], alt: '' })),
+    const look = () => scene.focus(r);
+    return h('div', { className: 'racer', css: { '--c': COLORS[r] }, onclick: look, onpointerenter: (e) => e.pointerType === 'mouse' && look(), onfocusin: (e) => e.target.matches(':focus-visible') && look() }, h('button', { className: 'face', 'aria-label': `Look at ${name}` }, h('img', { src: FACES[r], alt: '' })),
       h('div', { className: 'who' }, h('b', {}, name), h('span', { className: 'stats' }, stats(r)), takers.length ? h('span', { className: 'takers' }, `Backed by ${list(takers)}${best ? `, so the ${['', 'second', 'last'][best.tier]} slip pays less` : ''}`) : null),
       best ? h('div', { className: 'pair' }, pair(best, mine)) : h('span', { className: 'gone' }, 'All 3 slips taken'));
   });
@@ -615,7 +633,7 @@ function betView() {
     stakes(),
     h('div', { className: 'tabs' }, [['racers', 'Racers'], ['sides', 'Side bets']].map(([id, text]) => h('button', { 'aria-pressed': tab === id, onclick: () => ((tab = id), render()) }, text))),
     h('div', { className: `pane ${tab === 'racers' ? 'open' : ''}` }, h('p', { className: 'soft' }, `First to ${LENGTH} squares wins. These counts are each racer’s cards in the deck, not counting the ${state.players.length} secret ones. Coming 4th pays nothing and costs nothing.`), lineup),
-    h('div', { className: `pane ${tab === 'sides' ? 'open' : ''}` }, h('h3', {}, 'Or bet on how the race goes'), h('p', { className: 'soft' }, 'Safe bets never cost you anything. A risky one pays more, but being wrong costs you coins.'), h('div', { className: 'sides' }, Object.keys(SIDES).map((id) => sideCard(id, mine)))),
+    h('div', { className: `pane ${tab === 'sides' ? 'open' : ''}` }, h('h3', {}, 'Two questions about this race'), h('p', { className: 'soft' }, 'Safe bets never cost you anything. A risky one pays more, but being wrong costs you coins.'), h('div', { className: 'sides' }, [...new Set(state.market.flatMap((s) => s.side ?? []))].map((id) => sideCard(id, mine)))),
     roster());
 }
 
@@ -701,6 +719,7 @@ function payoutView() {
     })),
     h('h3', {}, 'Who won what'),
     h('ul', { className: 'rivals' }, state.players.map((p, i) => h('li', { className: i === state.me ? 'me' : '' }, h('span', { className: 'grow' }, h('b', {}, nameOf(i)), h('small', {}, p.slips.map(slipOf).map((s) => `${slipName(s)} ${signed(s.paid)}`).join(', '), p.raw < p.gain ? ' (stopped at 0)' : '')), h('b', { className: tone(p.gain) }, signed(p.gain)), h('span', { className: 'coins' }, p.coins)))),
+    scene.canReplay ? h('button', { onclick: () => scene.showcase(true) }, '🎬 Watch the replay again') : null,
     reacts(), foot(h('button', { className: 'main', disabled: me.ready, onclick: () => send('ready') }, me.ready ? `Waiting for ${list(waiting)}` : state.raceNo >= state.races ? 'See who won the evening' : `On to race ${state.raceNo + 1}`), h('span', { className: 'clock' })));
 }
 

@@ -10,7 +10,7 @@ const SLOTS = Array.from({ length: RUNNERS }, (_, i) => i);
 // The race stops once for meddling, after this many cards, and only so many may meddle.
 const MEDDLE_AT = 9;
 const MEDDLERS = 3;
-const DRAWN = 18; // racer cards in each deck, besides one second wind for everybody
+const DRAWN = 20; // racer cards in each deck, besides one second wind for everybody
 const COINS = 10; // to start with
 const WILDS = [4, 5, 6]; // wild cards in each deck: every race is madder than the last
 const LAPS = 2; // times through the deck before dinner is served
@@ -30,7 +30,7 @@ const kicked = (r) => r.racers.filter((x) => x.out).length;
 export const SIDE = {
   smash: { test: (r) => kicked(r) >= 2, yes: { safe: [7, 0], bold: [11, -3] }, no: { safe: [5, 0], bold: [6, -3] } },
   clean: { test: (r) => r.clean, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [7, -4] } },
-  slip: { test: (r) => r.slipped, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
+  slip: { test: (r) => r.slipped, yes: { safe: [7, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
   dinner: { test: (r) => r.rushed, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [7, 0], bold: [10, -2] } },
 };
 

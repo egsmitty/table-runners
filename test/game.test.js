@@ -39,6 +39,17 @@ test('on the floor every move is one square, and only a second wind gets you up'
   assert.deepEqual([cork.racers[3].down, cork.racers[3].y], [true, 4]);
 });
 
+test('bubble wrap takes the knock, and leaves honey as it was on both sides', () => {
+  const race = stacked({ k: 'veer', r: 0, d: 1 }, { k: 'cat' });
+  Object.assign(race.racers[1], { stuck: 2, wrap: true, y: 1 });
+  const copy = structuredClone(race.racers);
+  g.flip(race);
+  race.events.forEach((ev) => applyEvent(copy, ev));
+  assert.ok(race.events.some((ev) => ev.e === 'popped'));
+  assert.deepEqual([race.racers[1].stuck, race.racers[1].wrap, race.racers[1].down], [2, false, false]);
+  assert.equal(copy[1].stuck, 2);
+});
+
 test('a nap costs the next card, a second wind ends it, and waving costs only itself', () => {
   const race = run(stacked({ k: 'nap', r: 1 }, { k: 'trip', r: 1 }, { k: 'go', r: 1, n: 2 }, { k: 'wave', r: 1 }, { k: 'nap', r: 1 }, { k: 'up', r: 1 }, { k: 'cat' }), 2);
   const x = race.racers[1];

@@ -110,8 +110,8 @@ function runOver(race, i) {
   const j = running(race.racers[i]) ? under(race, i) : -1;
   if (j < 0) return;
   const o = race.racers[j];
-  o.stuck = 0;
   if (saved(race, j)) return;
+  o.stuck = 0;
   if (o.down) {
     o.lane = o.lane < LANES / 2 ? -1 : LANES; // off the nearest side
     race.events.push({ e: 'kick', i: j, by: i, lane: o.lane, y: o.y });

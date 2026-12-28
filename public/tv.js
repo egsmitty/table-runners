@@ -70,7 +70,7 @@ export function createTv({ h, cabinet, show, send, scene, now, bar, names, slips
     if (!on) return;
     on = false;
     page.remove('tv');
-    document.getElementById('panel').classList.remove('crowd');
+    document.getElementById('panel').classList.remove('crowd', 'full');
     full.remove();
     hear.hidden = true;
     scene.asTv(null);
@@ -167,7 +167,7 @@ export function createTv({ h, cabinet, show, send, scene, now, bar, names, slips
     show(h('h1', {}, `${list(winners)} ${winners.length > 1 ? 'win' : 'wins'}!`),
       h('table', {}, h('thead', {}, h('tr', {}, ['Race', '1', '2', '3', 'Coins'].map((t) => h('th', {}, t)))),
         h('tbody', {}, order.map((p) => h('tr', {}, h('td', {}, `${1 + order.filter((q) => q.coins > p.coins).length}. ${p.name}`), p.history.map((n) => h('td', { className: tone(n) }, signed(n))), h('td', {}, coins(p.coins)))))),
-      best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${state.players[best.seat].name}, ${best.side ? slipName(best) : `${CAST[best.who].name}${best.risky ? ' (risky)' : ''}`} in race ${best.raceNo}, ${signed(best.paid)}.`) : null, cabinet.tv(),
+      best ? h('p', { className: 'secret' }, h('b', {}, '🏆 Bet of the evening: '), `${state.players[best.seat].name}, ${best.side ? slipName(best) : `${CAST[best.who].name}${best.risky ? ' (risky)' : ''}`} in race ${best.raceNo}, ${signed(best.paid)}.`) : null, cabinet.tv(state.players.length > 4 ? 1 : 2),
       h('button', { className: 'main', onclick: () => send('lobby', { change: 'open' }) }, 'Play again'), h('p', { className: 'soft' }, `${state.players[state.host]?.name ?? 'The host'} can also do that from their phone.`));
   }
 
@@ -177,6 +177,7 @@ export function createTv({ h, cabinet, show, send, scene, now, bar, names, slips
     draw(phase) {
       begin();
       scene.asTv(phase === 'lobby' ? 0 : SIDE);
+      document.getElementById('panel').classList.toggle('full', phase === 'final' && now().state.players.length > 4);
       document.getElementById('panel').classList.toggle('crowd', phase !== 'lobby' && phase !== 'final' && now().state.players.length > 4);
       views[phase]();
     },

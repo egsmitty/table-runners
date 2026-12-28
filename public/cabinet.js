@@ -246,9 +246,9 @@ export function createCabinet({ h, socket, faces, table, redraw, flash, play }) 
         } }, 'Play without the cabinet') : null);
     },
     // The TV has room for the headlines, and nobody near enough to press a button.
-    tv() {
+    tv(most = 3) {
       if (!here.on) return null;
-      return h('div', { className: 'cabinet-card on' }, h('b', {}, `🏆 ${here.name}`), saving(), here.news?.length && table()?.phase === 'final' ? h('ul', { className: 'news' }, here.news.slice(0, 3).map(newsRow)) : null);
+      return h('div', { className: 'cabinet-card on' }, h('b', {}, `🏆 ${here.name}`), saving(), here.news?.length && table()?.phase === 'final' ? h('ul', { className: 'news' }, here.news.slice(0, most).map(newsRow)) : null);
     },
     final() {
       if (!here.on) return null;

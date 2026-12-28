@@ -157,7 +157,7 @@ test('two phones play a whole game on a TV, which never gets to see a secret', {
   sam.emit('lobby', { change: 'start' });
   for (const [event, data] of [['plant', { index: 0 }], ['bet', { id: 'r0-0' }], ['ready', {}], ['react', { emoji: '🎉' }]]) tv.emit(event, data);
   await ask(robin, 'lobby', { change: 'start' }); // from a phone
-  await until(() => tv.state.phase === 'plant');
+  await until(() => [tv, robin, sam].every((x) => x.state?.phase === 'plant')); // they do not all hear it at the same moment
   assert.equal(robin.state.hand.length, 3);
   assert.deepEqual(robin.state.tv, { on: true, phones: false });
   sam.emit('react', { emoji: '🎉' });

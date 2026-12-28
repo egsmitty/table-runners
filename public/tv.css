@@ -35,8 +35,8 @@ html.tv body[data-phase="lobby"] { --side: 72vw; } html.tv body[data-phase="lobb
 html.tv body[data-phase="lobby"] #floaters { right: 0; } html.tv body[data-phase="lobby"] #hear { left: .6rem; right: .6rem; }
 html.tv body[data-phase="lobby"] #panel { flex-direction: row; align-items: center; gap: 1.8rem; padding: 1.4rem 1.8rem; }
 .tv-scan { text-align: center; } .tv-scan img { display: block; width: min(31vw, 70vh); border: .3rem solid var(--ink); border-radius: 1rem; } .tv-scan p { font: bold 1.45rem Georgia, serif; margin: .8rem 0 0 !important; }
-.tv-join { flex: 1 !important; min-width: 0; display: grid; gap: .7rem; } .tv-join p { margin: 0; font-size: 1.35rem; } .tv-join .soft { font-size: 1.15rem !important; }
-.tv-join .row button:first-child { white-space: nowrap; } .tv-join h1 { font-size: 3rem; } .tv-join .code { font-size: 5rem; line-height: 1; letter-spacing: .12em; } .tv-url { overflow-wrap: anywhere; }
+.tv-join { flex: 1 !important; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; } .tv-join p { margin: 0; font-size: 1.35rem; } .tv-join .soft { font-size: 1.15rem !important; }
+.tv-join .row button:first-child { white-space: nowrap; } .tv-join h1 { font-size: 3rem; } .tv-join .code { font-size: 3.75rem; line-height: 1; letter-spacing: .05em; white-space: nowrap; } /* WWWWW has to fit */ .tv-url { overflow-wrap: anywhere; }
 .tv-seats { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .tv-seats li { display: flex; align-items: center; min-height: 3.1rem; border: .15rem solid var(--teal); background: #fff; border-radius: .6rem; padding: 0 .3rem 0 .8rem; font-size: 1.25rem; min-width: 0; } .tv-seats b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tv-seats .empty { border: .15rem dashed var(--line); background: none; color: var(--soft); font-size: 1.15rem; } .tv-seats .empty b { font-weight: normal; } .tv-seats button { border: 0; background: none; font-size: 1rem; }
@@ -66,6 +66,8 @@ html.tv .away { opacity: .55; }
 html.tv .stakes, html.tv .secret { padding: .3rem .7rem; border-radius: .5rem; }
 html.tv .order { gap: .35rem; margin: 0; } html.tv .order li { padding: .1rem .3rem; gap: .25rem; border-radius: .6rem; overflow: hidden; white-space: nowrap; font-size: 1rem; } html.tv .order img { width: 2.2rem; height: 2.2rem; } html.tv .order .spot { font-size: 1rem; } html.tv #panel .order small { font-size: .95rem !important; }
 html.tv body[data-phase="final"] #panel { top: auto; gap: .9rem; } html.tv body[data-phase="final"] h1 { font-size: 2.7rem; } html.tv body[data-phase="final"] table { font-size: 1.15rem; } html.tv body[data-phase="final"] td { white-space: nowrap; } html.tv body[data-phase="final"] .secret { font-size: 1.25rem; }
+html.tv body[data-phase="final"] h1 { overflow-wrap: anywhere; } html.tv body[data-phase="final"] .full h1 { font-size: 1.9rem; } html.tv body[data-phase="final"] .full .secret { font-size: 1.1rem; } html.tv body[data-phase="final"] #panel.full { gap: .5rem; }
+html.tv body[data-phase="final"] td:first-child { overflow: hidden; text-overflow: ellipsis; max-width: 9.5rem; }
 
 /* ---------- A phone as the controller: no picture, all buttons. ---------- */
 html.pad body, html.pad body[data-phase] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) !important; }

@@ -14,7 +14,7 @@ const faces = await Promise.all(CAST.map((_, who) => fetch(faceOf(who)).then((r)
 })).catch(() => faceOf(who))));
 
 // Who is running. The rules only know racers 0 to 3, so these are filled in again for every race.
-let cast = CAST.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 4); // any four, to welcome you
+let cast = [0, 1, 2, 3]; // the same welcome for everybody, until the table says who is running
 const [NAMES, SHORT, COLORS, EPITHETS, FACES] = [[], [], [], [], []];
 function meet(ids) {
   cast = ids;

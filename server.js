@@ -25,8 +25,8 @@ app.set('trust proxy', 1);
 app.use('/three', express.static(`${root}node_modules/three/build`, { maxAge: '1d' }));
 app.use('/addons', express.static(`${root}node_modules/three/examples/jsm`, { maxAge: '1d' }));
 app.use(express.static(`${root}public`));
-// How many games are being played, so that an update can wait for a quiet moment.
-app.get('/playing', (_req, res) => res.json([...rooms.values()].filter((r) => r.game && !['lobby', 'final'].includes(r.game.phase) && r.game.players.some((p) => !absent(r, p))).length));
+// How many tables have somebody at them, so that an update can wait for a quiet moment.
+app.get('/playing', (_req, res) => res.json([...rooms.values()].filter((r) => r.game.players.some((p) => !absent(r, p))).length));
 app.get('/r/:code', (_req, res) => res.sendFile('index.html', { root: `${root}public` }));
 app.get('/healthz', (_req, res) => res.send('ok'));
 app.get('/qr/:code', async (req, res) => {

@@ -299,7 +299,9 @@ export function worth(slip, race, order = ranking(race)) {
 
 /* ---------- The evening ---------- */
 
-export const createGame = () => ({ phase: 'lobby', players: [], raceNo: 0, first: 0 });
+// Four of the twelve, picked with the table itself so that everybody in the lobby already sees who is running.
+const deal = () => shuffle(CAST.map((_, i) => i)).slice(0, RUNNERS);
+export const createGame = () => ({ phase: 'lobby', players: [], raceNo: 0, first: 0, cast: deal() });
 
 export function addPlayer(game, id, name, bot = false) {
   if (game.players.length >= MAX_PLAYERS) return false;
@@ -309,7 +311,7 @@ export function addPlayer(game, id, name, bot = false) {
 
 export function toLobby(game) {
   if (game.phase !== 'final') return false;
-  Object.assign(game, { phase: 'lobby', race: null });
+  Object.assign(game, { phase: 'lobby', race: null, cast: deal() });
   return true;
 }
 
@@ -318,7 +320,6 @@ export function start(game) {
   game.raceNo = 0;
   game.best = null;
   game.first = randomInt(game.players.length);
-  game.cast = shuffle(CAST.map((_, i) => i)).slice(0, RUNNERS); // the same four all evening
   nextRace(game);
 }
 
@@ -474,13 +475,13 @@ export function viewFor(game, seat, ctx = {}) {
   const { race } = game;
   const order = playing && ranking(race);
   return {
-    phase: game.phase, me: seat, host: ctx.host, raceNo: game.raceNo, races: RACES,
+    phase: game.phase, me: seat, host: ctx.host, cast: game.cast, raceNo: game.raceNo, races: RACES,
     players: game.players.map((p, i) => ({
       name: p.name, bot: p.bot, coins: p.coins, thump: p.thump, slips: p.slips, planted: Boolean(p.planted), ready: p.ready, gain: p.gain, raw: p.raw, history: p.history,
       online: ctx.online?.[i] ?? true,
     })),
     ...(playing && {
-      cast: game.cast, meddling: game.meddling && { slots: game.meddling.slots, passed: game.meddling.passed.includes(seat) },
+      meddling: game.meddling && { slots: game.meddling.slots, passed: game.meddling.passed.includes(seat) },
       turn: turnOf(game), market: game.market.map((s) => (game.phase === 'race' && s.owner !== null ? { ...s, now: worth(s, race, order) * MULT[game.raceNo - 1] } : s)), open: available(game.market).map((s) => s.id), round: game.pick < game.players.length ? 1 : 2,
       order: game.order, pick: game.pick, best: game.best, wilds: WILDS[game.raceNo - 1], form: formGuide(game.deck), hand: me.hand, planted: me.planted, gadget: me.gadget, queued: game.pending.map((s) => ({ kind: s.kind, seat: s.seat, target: s.target, d: s.d })), result: game.phase === 'payout' || game.phase === 'final' ? game.result : null,
       race: { racers: race.racers, gravy: race.gravy, jelly: race.jelly, seq: race.seq, card: race.card, events: race.events, lap: race.cardLap, left: race.deck?.length ?? 0, total: race.all.length, skipped: race.skipped, over: race.over, served: race.served, meddleIn: Math.min(...MEDDLE_AT.filter((n) => n > race.flips)) - race.flips || 0 },

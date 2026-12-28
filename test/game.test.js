@@ -105,6 +105,17 @@ test('the race stops twice for meddling, two at a time', () => {
   assert.ok(g.fire(game, 3, 1), 'the places are taken');
 });
 
+test('everybody sees the same racers from the lobby on', () => {
+  const game = g.createGame();
+  g.addPlayer(game, 'a', 'Ann');
+  g.addPlayer(game, 'b', 'Ben');
+  const seen = [0, 1].map((seat) => g.viewFor(game, seat).cast);
+  assert.equal(seen[0].length, 4);
+  assert.deepEqual(seen[0], seen[1]);
+  g.start(game);
+  assert.deepEqual(g.viewFor(game, 1).cast, seen[0], 'and they are the ones who run');
+});
+
 test('four of the twelve run, the same four all evening', () => {
   const game = newGame(2);
   const cast = [...game.cast];

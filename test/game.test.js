@@ -101,7 +101,7 @@ test('thumping while the deck waits to be shuffled is safe', () => {
   assert.ok(game.race.served);
 });
 
-test('gadgets: cork, pepper, honey and the switch', () => {
+test('gadgets: pepper, honey and the switch', () => {
   const game = newGame(4);
   game.phase = 'race';
   assert.ok(g.fire(game, 0, 0), 'not before the first card');
@@ -109,11 +109,12 @@ test('gadgets: cork, pepper, honey and the switch', () => {
   const { racers } = game.race;
   const open = () => (game.meddling = { slots: 2, passed: [] });
   open();
-  ['cork', 'pepper', 'honey', 'switch'].forEach((k, i) => (game.players[i].gadget = k));
+  ['wrap', 'pepper', 'honey', 'switch'].forEach((k, i) => (game.players[i].gadget = k));
   assert.equal(g.fire(game, 0, 0), null);
   assert.ok(g.fire(game, 0, 0), 'one each');
   g.advance(game);
-  assert.equal(racers[0].y, 3);
+  assert.ok(racers[0].wrap);
+  racers[0].y = 3;
   assert.ok(g.fire(game, 1, 0), 'only when the race stops for it');
   open();
   g.fire(game, 1, 0);
@@ -132,7 +133,42 @@ test('gadgets: cork, pepper, honey and the switch', () => {
   assert.deepEqual([racers[1].y, racers[1].lane, racers[3].lane], [1, 4, 2]);
 });
 
-test('the race stops twice for meddling, two at a time', () => {
+test('encore plays the last racer card again, and first and last can trade places', () => {
+  const race = run(stacked({ k: 'encore' }, { k: 'go', r: 2, n: 2 }, { k: 'encore' }, { k: 'bell' }, { k: 'trade' }, { k: 'cat' }), 1);
+  assert.equal(race.events[0].card, null, 'nothing to repeat yet');
+  run(race, 2);
+  assert.equal(race.racers[2].y, 4);
+  run(race, 2);
+  assert.deepEqual([race.racers[2].y, race.racers[2].lane, race.racers[3].y, race.racers[3].lane], [1, 4, 5, 3]);
+  const twice = run(stacked({ k: 'trip', r: 1 }, { k: 'encore' }, { k: 'cat' }), 2);
+  assert.ok(twice.racers[1].out, 'tripping twice is a roll off the table');
+});
+
+test('the baguette flattens one lane, and bubble wrap takes one knock', () => {
+  const race = stacked({ k: 'baguette' }, { k: 'trip', r: 0 }, { k: 'trip', r: 0 }, { k: 'cat' });
+  g.flip(race, () => 0);
+  assert.deepEqual(race.racers.map((x) => x.down), [true, false, false, false]);
+  race.racers[0].wrap = true;
+  g.flip(race);
+  assert.deepEqual([race.racers[0].out, race.racers[0].wrap], [0, false]);
+  g.flip(race);
+  assert.ok(race.racers[0].out);
+});
+
+test('the party horn turns a racer round, and back again', () => {
+  const game = newGame(2);
+  game.phase = 'race';
+  game.race = stacked({ k: 'cat' });
+  for (const dir of [-1, 1]) {
+    game.players[0].gadget = 'horn';
+    game.meddling = { slots: 2, passed: [] };
+    g.fire(game, 0, 2);
+    g.advance(game);
+    assert.equal(game.race.racers[2].dir, dir);
+  }
+});
+
+test('the race stops once for meddling, a few at a time', () => {
   const game = newGame(4);
   for (let i = 0; i < 4; i++) g.plant(game, i, 0);
   while (game.phase === 'bet') g.bet(game, g.turnOf(game), g.available(game.market, g.turnOf(game))[0].id);
@@ -142,7 +178,7 @@ test('the race stops twice for meddling, two at a time', () => {
     g.advance(game);
     if (game.meddling) stops.push(i);
   }
-  assert.deepEqual(stops, [7, 18]);
+  assert.deepEqual(stops, [9]);
   game.meddling = { slots: 2, passed: [] };
   assert.equal(g.fire(game, 0, 1), null);
   assert.ok(g.thump(game, 0, 1), 'once each');
@@ -204,13 +240,15 @@ test('four of the twelve run, the same four all evening', () => {
   }
 });
 
-test('jelly bounces, honey survives a tilt, and the second lap is a sugar rush', () => {
-  const race = stacked({ k: 'go', r: 0, n: 1 }, { k: 'tilt', d: -1 });
-  race.jelly = [{ lane: 1, y: 1 }];
+test('honey survives a thump, and the second lap is a sugar rush', () => {
+  const game = newGame(2);
+  game.phase = 'race';
+  const race = (game.race = stacked({ k: 'go', r: 0, n: 3 }));
   race.racers[1].stuck = 2;
   g.flip(race);
-  assert.equal(race.racers[0].y, 3);
-  g.flip(race);
+  game.meddling = { slots: 2, passed: [] };
+  g.thump(game, 0, -1);
+  g.advance(game);
   assert.deepEqual(race.racers.map((x) => x.lane), [0, 2, 3, 4], 'those behind the stuck one are held up');
   g.flip(race);
   assert.equal(race.events[0].e, 'rush');
@@ -218,12 +256,13 @@ test('jelly bounces, honey survives a tilt, and the second lap is a sugar rush',
 
 test('the page can replay every event and end up exactly where the rules did', () => {
   for (let t = 0; t < 300; t++) {
-    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn', 'up'][i % 3], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'jelly', 'rocket', 'lazy', 'yank', 'tilt'][i % 8], d: 1 }][i % 5 % 4]));
+    const race = g.newRace(Array.from({ length: 34 }, (_, i) => [{ k: 'go', r: i % 4, n: 1 + (i % 3) }, { k: 'veer', r: i % 4, d: i % 8 < 4 ? 1 : -1 }, { k: ['trip', 'turn', 'up'][i % 3], r: (i >> 1) % 4 }, { k: ['cat', 'bell', 'gravy', 'baguette', 'rocket', 'lazy', 'yank', 'encore', 'trade'][(i + t) % 9] }][i % 5 % 4]));
+    if (t % 2) race.racers.forEach((x) => (x.wrap = true));
     while (!race.over) {
       const copy = structuredClone(race.racers);
       g.flip(race);
       race.events.forEach((ev) => applyEvent(copy, ev));
-      copy.forEach((x, i) => assert.deepEqual([x.lane, x.y, x.dir, x.down, x.stuck, Boolean(x.out), x.place], (({ lane, y, dir, down, stuck, out, place }) => [lane, y, dir, down, stuck, Boolean(out), place])(race.racers[i]), JSON.stringify(race.events)));
+      copy.forEach((x, i) => assert.deepEqual([x.lane, x.y, x.dir, x.down, x.stuck, x.wrap, Boolean(x.out), x.place], (({ lane, y, dir, down, stuck, wrap, out, place }) => [lane, y, dir, down, stuck, wrap, Boolean(out), place])(race.racers[i]), JSON.stringify(race.events)));
       const spots = race.racers.filter((x) => !x.out && !x.place).map((x) => `${x.lane},${x.y}`);
       assert.equal(new Set(spots).size, spots.length, 'two racers on one square');
       for (const { e } of race.events) assert.ok(e in SHOW, `${e} needs a length`);

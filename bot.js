@@ -7,7 +7,7 @@ export const BOT_NAMES = ['Auntie Crumb', 'Uncle Gravy', 'Lady Doily', 'Sir Spoo
 
 // Rebuild a plausible deck from the public form guide, then run it a few times.
 function guessDeck(view) {
-  const cards = [{ k: 'cat' }, { k: 'bell' }, { k: 'gravy' }, { k: 'jelly' }, { k: 'rocket' }, { k: 'tilt', d: randomInt(2) ? 1 : -1 }];
+  const cards = [{ k: 'cat' }, { k: 'bell' }, { k: 'gravy' }, { k: 'rocket' }, { k: 'baguette' }, { k: 'encore' }];
   view.form.forEach((f, r) => {
     cards.push({ k: 'up', r });
     for (let i = 0; i < f.veers; i++) cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
@@ -51,9 +51,10 @@ export function chooseStunt(view) {
   const lead = [...alive].sort((a, b) => racers[b].y - racers[a].y)[0];
   const rival = mine.includes(lead) ? undefined : lead;
   if (view.gadget) {
-    const helps = view.gadget === 'cork' || (view.gadget === 'switch' && friends.length && !friends.includes(lead));
-    const target = helps ? friends[0] : rival;
-    if (target !== undefined && randomInt(3) === 0) return { type: 'fire', target };
+    const helps = view.gadget === 'wrap' || (view.gadget === 'switch' && friends.length && !friends.includes(lead));
+    const lost = view.gadget === 'horn' && friends.find((i) => racers[i].dir < 0); // turn a friend back the right way
+    const target = Number.isInteger(lost) ? lost : helps ? friends[0] : view.gadget === 'horn' && racers[rival]?.dir < 0 ? undefined : rival;
+    if (target !== undefined && randomInt(2) === 0) return { type: 'fire', target };
   }
   if (view.players[view.me].thump && randomInt(4) === 0) {
     for (const d of [-1, 1]) {

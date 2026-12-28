@@ -18,8 +18,8 @@ takes longer than 3 minutes (`TURN_MS`) gets that one choice made for them.
 
 Three races: a civilised supper, a thunderstorm and a midnight disco. Each has more wild cards and the last
 pays double. Each race goes: everyone sneaks in a card, everyone bets twice (the second time in
-reverse order), then the cards play out. Everyone gets a gadget per race and one table thump per game, to use at the two
-moments when the race stops for meddling. The second time through the deck is a sugar rush.
+reverse order), then the cards play out. Everyone gets a gadget per race and one table thump per game, to use at the one
+moment when the race stops for meddling. The second time through the deck is a sugar rush.
 
 ## How it works
 

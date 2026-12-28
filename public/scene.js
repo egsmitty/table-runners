@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadCast, makeCat, Racer } from './cast.js';
 import { createFx, PARTY } from './fx.js';
 import { buildRoom, FLOOR, podiumSpot, PODIUM_Z } from './room.js';
@@ -250,7 +251,6 @@ export async function createScene(canvas, hooks, cast) {
       const r = racers[s.i];
       s.m.position.set(r.root.position.x, 0.02, r.root.position.z);
     }
-    jellies.forEach((g) => g.children[0].scale.set(1 + Math.sin(now / 160 + g.position.x) * 0.05, 1 + Math.cos(now / 160 + g.position.x) * 0.08, 1 + Math.sin(now / 160 + g.position.x) * 0.05));
     if (mode === 'podium' && partying) fx.rain(V(0, 1, PODIUM_Z), Math.random() < dt * 9 ? 3 : 0);
 
     const g = goal(now);
@@ -398,10 +398,8 @@ export async function createScene(canvas, hooks, cast) {
   let rushing = false;
   let partying = false;
   const puddles = new Map();
-  const jellies = new Map();
   const stickies = [];
   const gravyMat = std('#6b3410', { roughness: 0.04 });
-  const jellyMat = new THREE.MeshPhysicalMaterial({ color: '#4be36a', roughness: 0.05, transparent: true, opacity: 0.72, clearcoat: 1, emissive: '#0d7a2a', emissiveIntensity: 0.35 });
   const honeyMat = new THREE.MeshPhysicalMaterial({ color: '#ffab0f', roughness: 0.06, transparent: true, opacity: 0.85, clearcoat: 1, emissive: '#a85a00', emissiveIntensity: 0.3 });
   const make = (geo, m, x = 0, y = 0, z = 0) => {
     const o = new THREE.Mesh(geo, m);
@@ -425,6 +423,14 @@ export async function createScene(canvas, hooks, cast) {
       for (let i = 0; i < 4; i++) g.add(make(new THREE.CapsuleGeometry(0.19, 0.3, 6, 14).rotateX(1.2), skin, -0.5 + i * 0.33, -0.22, -0.6));
       return g;
     },
+    horn: () => group(turned([[0.05, -0.55], [0.06, -0.2], [0.12, 0.1], [0.24, 0.32], [0.46, 0.46]], std('#e8b23a', { metalness: 1, roughness: 0.18, side: THREE.DoubleSide })), make(new THREE.SphereGeometry(0.2, 20, 14), std('#c9302c', { roughness: 0.4 }), 0, -0.68, 0), make(new THREE.TorusGeometry(0.46, 0.03, 8, 32).rotateX(Math.PI / 2), gold, 0, 0.46, 0)),
+    baguette: () => group(make(new THREE.CapsuleGeometry(0.22, 0.62, 8, 20).rotateZ(Math.PI / 2), std('#c98238', { roughness: 0.75 })), ...[0, 1, 2, 3].flatMap((i) => [0, 1, 2].map((k) => {
+      const cutMark = make(new THREE.CapsuleGeometry(0.035, 0.18, 4, 8).rotateZ(0.9), std('#f3d9a2', { roughness: 0.9 }));
+      const a = (k / 3) * Math.PI * 2;
+      cutMark.position.set(-0.33 + i * 0.22, Math.cos(a) * 0.2, Math.sin(a) * 0.2);
+      cutMark.rotation.x = a;
+      return cutMark;
+    }))),
     platter: () => group(make(new THREE.CylinderGeometry(3.3, 3.1, 0.07, 64), std('#b9742f', { roughness: 0.55 })), ...[1.1, 2.1, 3.15].map((r) => make(new THREE.TorusGeometry(r, 0.035, 8, 64).rotateX(Math.PI / 2), std('#f2d7a6'), 0, 0.04, 0))),
   };
   // Bring a prop on stage for one bit, then take it away.
@@ -456,33 +462,37 @@ export async function createScene(canvas, hooks, cast) {
     puddles.set(key(lane, y), g);
     return g;
   }
-  const jellyGeo = (() => {
-    const pts = [[0, 0], [0.4, 0], [0.38, 0.1], [0.3, 0.32], [0.26, 0.4], [0.12, 0.42], [0, 0.38]];
-    const geo = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 40);
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const a = Math.atan2(p.getZ(i), p.getX(i));
-      const f = 1 + Math.cos(a * 8) * 0.07;
-      p.setX(i, p.getX(i) * f);
-      p.setZ(i, p.getZ(i) * f);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  })();
-  const cherryGeo = new THREE.SphereGeometry(0.07, 12, 10);
-  const cherryMat = std('#ff3a4f', { roughness: 0.15 });
-  function addJelly({ lane, y }) {
-    const body = group(make(jellyGeo, jellyMat), make(cherryGeo, cherryMat, 0, 0.45, 0));
-    const g = group(body);
-    g.position.copy(at(lane, y, 0.01));
-    table.add(g);
-    jellies.set(key(lane, y), g);
-    return g;
-  }
-  function clearSpill(map, lane, y) {
-    const g = map.get(key(lane, y));
+  function clearSpill(lane, y) {
+    const g = puddles.get(key(lane, y));
     if (g) table.remove(g);
-    map.delete(key(lane, y));
+    puddles.delete(key(lane, y));
+  }
+  // Bubble wrap: a wobbly see-through ball around whoever is protected.
+  const bubbleMat = new THREE.MeshPhysicalMaterial({ color: '#bfeaff', roughness: 0.03, transparent: true, opacity: 0.26, clearcoat: 1, emissive: '#4aa8d8', emissiveIntensity: 0.25, depthWrite: false });
+  const bubbleGeo = (() => {
+    const shell = new THREE.IcosahedronGeometry(0.72, 2);
+    const p = shell.attributes.position;
+    const seen = new Set();
+    const bits = [shell];
+    for (let i = 0; i < p.count; i++) {
+      const at = [p.getX(i), p.getY(i), p.getZ(i)];
+      const id = at.map((n) => n.toFixed(2)).join();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      bits.push(new THREE.IcosahedronGeometry(0.1, 1).translate(...at));
+    }
+    return mergeGeometries(bits.map((g) => g.toNonIndexed()));
+  })();
+  function setWrap(i, on) {
+    const r = racers[i];
+    if (on && !r.bubble) {
+      r.bubble = new THREE.Mesh(bubbleGeo, bubbleMat);
+      r.bubble.position.y = 0.58;
+      r.root.add(r.bubble);
+    } else if (!on && r.bubble) {
+      r.root.remove(r.bubble);
+      r.bubble = null;
+    }
   }
   function setSticky(i, on) {
     const n = stickies.findIndex((s) => s.i === i);
@@ -506,11 +516,9 @@ export async function createScene(canvas, hooks, cast) {
     r.mood = x.out ? 'calm' : x.place ? (x.place < 4 ? 'joy' : 'sad') : x.down ? 'dizzy' : x.stuck ? 'sad' : x.dir < 0 ? 'dizzy' : 'calm';
   }
   function snap(race) {
-    for (const [map, list, add] of [[puddles, race.gravy, addPuddle], [jellies, race.jelly, addJelly]]) {
-      const want = new Set(list.map((g) => key(g.lane, g.y)));
-      for (const k of [...map.keys()]) if (!want.has(k)) clearSpill(map, ...k.split(','));
-      for (const g of list) if (!map.has(key(g.lane, g.y))) add(g);
-    }
+    const want = new Set(race.gravy.map((g) => key(g.lane, g.y)));
+    for (const k of [...puddles.keys()]) if (!want.has(k)) clearSpill(...k.split(','));
+    for (const g of race.gravy) if (!puddles.has(key(g.lane, g.y))) addPuddle(g);
     board = structuredClone(race.racers);
     ended = race.over;
     const finalOrder = race.over ? ranking(race) : [];
@@ -529,6 +537,7 @@ export async function createScene(canvas, hooks, cast) {
       if (Boolean(x.out) !== r.ghost) r.setGhost(Boolean(x.out));
       r.scarf.mesh.visible = !x.out;
       setSticky(i, x.stuck > 0 && r.live);
+      setWrap(i, x.wrap && r.live);
       r.pose.rotation.set(x.down && r.live ? -Math.PI / 2 : 0, 0, 0);
       r.lift = x.down && r.live ? 0.27 : 0;
       if (!x.out) r.root.rotation.set(0, x.place ? Math.PI : heading(x.dir), 0);
@@ -660,6 +669,7 @@ export async function createScene(canvas, hooks, cast) {
       say(r, 'panic', 'panic');
       sound('wobble');
       cheer(0.9);
+      setWrap(r.index, false);
       const from = r.root.position.clone();
       const side = Math.abs(from.x) > 2.9 ? Math.sign(from.x) : 0;
       const out = V(side * 1.35, 0, side ? 0 : 2);
@@ -716,6 +726,7 @@ export async function createScene(canvas, hooks, cast) {
       sound('camera');
       say(r, 'cheer', 'joy');
       setSticky(r.index, false);
+      setWrap(r.index, false);
       r.pose.rotation.set(0, 0, 0);
       r.lift = 0;
       r.root.rotation.y = Math.PI;
@@ -774,7 +785,7 @@ export async function createScene(canvas, hooks, cast) {
     },
     async slip(ev, r) {
       sound('spin');
-      clearSpill(puddles, ev.lane, ev.y);
+      clearSpill(ev.lane, ev.y);
       say(r, 'panic', 'panic');
       fx.drops(r.root.position.clone().setY(0.1), '#6b3410', 26, 5);
       pop('SPLOSH!', top(r, 0.6), '#d08a4a');
@@ -843,32 +854,6 @@ export async function createScene(canvas, hooks, cast) {
       fx.drops(at(ev.lane, ev.y, 0.3), '#6b3410', 9, 3);
       room.wave(ev.lane - 2.5, -ev.y, 0.07);
       await tween(SHOW.gravy, (t) => g.scale.setScalar(Math.max(outBack(t), 0.01)));
-    },
-    async jelly(ev) {
-      sound('boing');
-      const g = addJelly(ev);
-      const y = g.position.y;
-      await tween(SHOW.jelly, (t) => {
-        g.position.y = y + (1 - t * t) * 2.5;
-        g.scale.set(1, t > 0.85 ? 0.6 : 1.2, 1);
-      });
-      room.wave(ev.lane - 2.5, -ev.y, 0.08);
-      tween(500, (t) => g.scale.set(1 - Math.sin(t * 16) * 0.2 * (1 - t), 1 + Math.sin(t * 16) * 0.35 * (1 - t), 1 - Math.sin(t * 16) * 0.2 * (1 - t)));
-    },
-    async bounce(ev, r) {
-      clearSpill(jellies, ev.from.lane, ev.from.y);
-      setSticky(r.index, false);
-      sound('boing');
-      fx.drops(r.root.position.clone().setY(0.2), '#4be36a', 22, 5);
-      pop('BOING!', top(r, 0.8), '#4be36a');
-      say(r, 'cheer', 'joy');
-      r.air = true;
-      r.kick(16);
-      r.pose.rotation.x = r.lift = 0;
-      await Promise.all([hop(r, at(ev.lane, ev.y), SHOW.bounce, 2.1), tween(SHOW.bounce, (t) => (r.pose.rotation.x = Math.PI * 2 * smooth(t)))]);
-      r.pose.rotation.x = 0;
-      r.air = false;
-      land(r);
     },
     async cork(ev, r) {
       setSticky(r.index, false);
@@ -980,6 +965,79 @@ export async function createScene(canvas, hooks, cast) {
       await tween(SHOW.honey * 0.35, (t) => (d.position.y = 1.7 + t * 5));
       d.leave();
     },
+    async wrap(_ev, r) {
+      sound('whoosh');
+      setWrap(r.index, true);
+      say(r, r.action === 'down' ? 'down' : 'idle', 'smug');
+      r.kick(8);
+      await tween(520, (t) => r.bubble?.scale.setScalar(Math.max(0.01, outBack(t))));
+      sound('pop');
+      pop('WRAPPED!', top(r, 1), '#8fdcff');
+      fx.spark(top(r, 0.6), { color: '#d8f5ff', count: 18, force: 3, life: 0.6 });
+      await wait(SHOW.wrap - 540);
+    },
+    async popped(_ev, r) {
+      bump(r);
+      [0, 60, 130, 190, 270].forEach((ms) => setTimeout(() => sound('pop'), ms));
+      pop('POP POP POP!', top(r, 1.1), '#8fdcff');
+      fx.drops(top(r, 0.55), '#cdf1ff', 30, 5);
+      await tween(220, (t) => r.bubble?.scale.setScalar(1 + t * 0.6));
+      setWrap(r.index, false);
+      if (r.action !== 'down') say(r, 'idle', 'joy');
+      await wait(SHOW.popped - 240);
+    },
+    async horn(_ev, r) {
+      const h = stage('horn');
+      const p = r.root.position;
+      const s = p.x > 0 ? -1 : 1;
+      h.position.set(p.x + s * 1.05, 0.75, p.z);
+      h.rotation.z = s * Math.PI / 2;
+      await tween(300, (t) => h.scale.setScalar(Math.max(0.01, outBack(t))));
+      sound('honk');
+      r.kick(14);
+      r.mood = 'panic';
+      pop('HOOOONK!', V(p.x, 1.6, p.z), '#ffd34d');
+      fx.ring(V(p.x, 0.3, p.z), { color: '#ffd34d', size: 2 });
+      await tween(SHOW.horn - 320, (t) => h.scale.set(1 + Math.sin(t * 50) * 0.08, 1 + Math.sin(t * 40) * 0.05, 1 + Math.sin(t * 50) * 0.08));
+      h.leave();
+    },
+    async encore(ev, r) {
+      sound('cheer');
+      cheer(1);
+      hooks.pop(ev.card ? 'ENCORE!' : 'NOTHING TO REPEAT!', 0.5, 0.28, '#ffd34d');
+      for (const x of [-2.7, 2.7]) fx.confetti(V(x, 0.3, r ? r.root.position.z : 0), 30, 6, 0.02, 4);
+      r?.kick(8);
+      await wait(SHOW.encore);
+    },
+    // From the finish to the far end, over everybody in the lane.
+    async baguette(ev) {
+      const b = stage('baguette');
+      const x = ev.lane - 2.5;
+      const [from, to] = [-LENGTH - 1.2, 3.4];
+      const near = Math.max(-LENGTH, Math.min(...racers.filter((r) => r.live && Math.abs(r.root.position.x - x) < 0.5).map((r) => r.root.position.z)));
+      racers.forEach((r) => r.live && r.action !== 'down' && Math.abs(r.root.position.x - x) < 0.5 && say(r, 'panic', 'panic'));
+      sound('whirl');
+      cut(() => V(x + 1.8, 2.5 * Math.sqrt(tall()), near - 4.2 * tall()), () => V(x, 0.4, near), { fov: 50, ms: 1900, hard: false });
+      const left = new Set(ev.hits);
+      await tween(1700, (t) => {
+        const z = lerp(from, to, t);
+        b.position.set(x, 0.24 + Math.abs(Math.sin(t * 22)) * 0.07, z);
+        b.rotation.x = t * 26;
+        if (Math.random() < 0.5) fx.puff(V(x, 0.08, z), { color: '#e9c98f', count: 2, size: 0.12, force: 1 });
+        for (const i of [...left]) if (z > racers[i].root.position.z - 0.3) {
+          left.delete(i);
+          bump(racers[i]);
+          act.topple({}, racers[i]);
+        }
+      });
+      const p = b.position.clone();
+      tween(500, (t) => {
+        b.position.set(p.x, p.y + Math.sin(t * Math.PI * 0.6) * 0.6 - t * t * 4, p.z + t * 2.4);
+        b.rotation.x += 0.3;
+        if (t === 1) b.leave();
+      });
+      await wait(SHOW.baguette - 1720);
+    },
     async lazy(ev) {
       const live = racers.filter((r, i) => r.live && ev.to[i]);
       live.forEach((r) => (setSticky(r.index, false), say(r, 'panic', 'dizzy'), (r.air = true)));
@@ -1029,28 +1087,25 @@ export async function createScene(canvas, hooks, cast) {
       await wait(SHOW.yank - 1220);
     },
     async tilt(ev, _r, race) {
-      const thumped = race.card?.k === 'thump';
-      if (thumped) {
-        const fist = stage('fist', PARTY[(race.card.seat ?? 0) % PARTY.length]);
-        const z = racers.filter((r) => r.live).reduce((s, r, _i, l) => s + r.root.position.z / l.length, 0);
-        sound('whoosh');
-        await tween(330, (t) => fist.position.set(-ev.d * 2.6, 0.7 + (1 - t * t * t) * 6, z));
-        fx.puff(V(-ev.d * 2.6, 0.1, z), { count: 24, size: 0.35, force: 5, life: 0.9 });
-        fx.ring(V(-ev.d * 2.6, 0.05, z), { size: 5, life: 0.7 });
-        pop('THUMP!', V(-ev.d * 2, 1, z), '#ff5d5d');
-        tween(500, (t) => {
-          fist.position.y = 0.7 + Math.max(0, t - 0.3) * 9;
-          if (t === 1) fist.leave();
-        });
-        room.wave(-ev.d * 2.6, z, 0.6, 9);
-      } else room.wave(-ev.d * 3, -5, 0.3);
+      const fist = stage('fist', PARTY[(race.card.seat ?? 0) % PARTY.length]);
+      const z = racers.filter((r) => r.live).reduce((s, r, _i, l) => s + r.root.position.z / l.length, 0);
+      sound('whoosh');
+      await tween(330, (t) => fist.position.set(-ev.d * 2.6, 0.7 + (1 - t * t * t) * 6, z));
+      fx.puff(V(-ev.d * 2.6, 0.1, z), { count: 24, size: 0.35, force: 5, life: 0.9 });
+      fx.ring(V(-ev.d * 2.6, 0.05, z), { size: 5, life: 0.7 });
+      pop('THUMP!', V(-ev.d * 2, 1, z), '#ff5d5d');
+      tween(500, (t) => {
+        fist.position.y = 0.7 + Math.max(0, t - 0.3) * 9;
+        if (t === 1) fist.leave();
+      });
+      room.wave(-ev.d * 2.6, z, 0.6, 9);
       sound('thump');
-      hit(thumped ? 0.5 : 0.25);
+      hit(0.5);
       cheer(0.8);
       racers.forEach((r) => r.live && (r.kick(9), r.action !== 'down' && say(r, 'panic', 'panic')));
       const slides = race.events.filter((e) => e.e === 'slide');
       tween(900, (t) => (table.rotation.z = -ev.d * Math.sin(t * Math.PI) * 0.11));
-      await Promise.all([...slides.map((s) => hop(racers[s.i], at(s.lane, s.y), 480, 0.35)), wait(SHOW.tilt - (thumped ? 330 : 0))]);
+      await Promise.all([...slides.map((s) => hop(racers[s.i], at(s.lane, s.y), 480, 0.35)), wait(SHOW.tilt - 330)]);
     },
     async cat(ev) {
       const target = at(ev.lane, ev.y, 0.5);
@@ -1112,9 +1167,9 @@ export async function createScene(canvas, hooks, cast) {
       await act.rush(ev);
     }
     hooks.card(race.card, race, board);
-    const target = { cat: events[0]?.i, rocket: events[0]?.i }[race.card?.k] ?? race.card?.r;
+    const target = { cat: events[0]?.i, rocket: events[0]?.i, encore: events[0]?.i, trade: events[0]?.i }[race.card?.k] ?? race.card?.r;
     pointAt(target);
-    if (target !== undefined && racers[target].live) racers[target].kick(5);
+    if (racers[target]?.live) racers[target].kick(5);
     await wait(revealTime(race.card));
     for (const [n, ev] of events.entries()) {
       const r = racers[ev.i];

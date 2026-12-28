@@ -24,10 +24,11 @@ function meet(ids) {
 meet(cast);
 const lineFor = (what, i) => clipFor(what, cast[i]);
 const GADGETS = {
-  cork: ['🍾', 'Champagne cork', 'Launch a racer 3 squares forward.'],
   pepper: ['🌶️', 'Pepper mill', 'Make a racer sneeze 2 squares back.'],
   switch: ['🎩', 'Old switcheroo', 'Swap a racer with the one just ahead of them.'],
   honey: ['🍯', 'Honey dipper', 'Glue a racer down for their next 2 cards.'],
+  wrap: ['🫧', 'Bubble wrap', 'The next thing to knock a racer down does nothing.'],
+  horn: ['📯', 'Party horn', 'Startle a racer into turning round. Or back again!'],
 };
 const REACTIONS = ['😂', '😱', '😭', '🎉', '🐈'];
 const SIDES = {
@@ -106,20 +107,22 @@ function describe(c, { rush = 0, back = false } = {}) {
     cat: () => ['The cat', 'swats the leader 2 squares back'],
     bell: () => ['Dinner bell', 'everyone moves 1 square'],
     gravy: () => ['Gravy spill', '4 puddles that topple you'],
-    tilt: () => [`Wobbly leg ${arrow(c.d)}`, `everyone slides 1 lane to the ${sideways(c.d)}`],
     thump: () => [`THUMP ${arrow(c.d)}`, `${who} hit the table`],
-    jelly: () => ['Jelly', '3 moulds that bounce you 2 forward'],
+    baguette: () => ['Runaway baguette', 'rolls down one lane and topples who is there'],
+    encore: () => ['Encore', 'the last racer card happens again'],
+    trade: () => ['Trading places', 'first and last swap squares'],
     rocket: () => ['Comeback cork', 'whoever is last flies 3 forward'],
     lazy: () => ['Lazy Susan', 'the table spins: left lanes become right lanes'],
     yank: () => ['Tablecloth yank', 'everyone but last place topples'],
-    cork: () => ['Cork!', `${who} → ${target}`],
+    wrap: () => ['Bubble wrap!', `${who} → ${target}`],
+    horn: () => ['Honk!', `${who} → ${target}`],
     pepper: () => ['Pepper!', `${who} → ${target}`],
     switch: () => ['Switcheroo!', `${who} → ${target}`],
     honey: () => ['Honey!', `${who} → ${target}`],
   };
   return by[c.k]();
 }
-const GLYPH = { cat: '🐈', bell: '🔔', gravy: '🥣', tilt: '🪑', thump: '👊', jelly: '🍮', rocket: '🍾', lazy: '🌀', yank: '🫳', cork: '🍾', pepper: '🌶️', switch: '🎩', honey: '🍯' };
+const GLYPH = { cat: '🐈', bell: '🔔', gravy: '🥣', thump: '👊', baguette: '🥖', encore: '👏', trade: '🔄', rocket: '🍾', lazy: '🌀', yank: '🫳', wrap: '🫧', horn: '📯', pepper: '🌶️', switch: '🎩', honey: '🍯' };
 function cardFace(c, tag = 'div', props = {}, ctx = {}) {
   const [title, text] = describe(c, ctx);
   const kind = c.stunt ? 'Meddling!' : c.r === undefined ? 'Wild card' : NAMES[c.r];
@@ -172,13 +175,15 @@ function sentence(c, race, racers) {
     cat: () => ['The cat is after the leader!', ''],
     bell: () => ['Dinner bell!', 'Everyone standing moves 1 square.'],
     gravy: () => ['Gravy on the table!', 'Step in it and you topple over.'],
-    jelly: () => ['Jelly on the table!', 'Land on it and you bounce 2 squares forward.'],
-    tilt: () => ['The table wobbles!', `Everyone slides 1 lane toward the ${side(c.d)}.`],
+    baguette: () => ['Runaway baguette!', 'It rolls down one lane and topples whoever is there.'],
+    encore: () => ['Encore!', 'The last racer card happens again.'],
+    trade: () => ['Trading places!', `The leader swaps squares with ${last}, who is last.`],
     rocket: () => ['Comeback cork!', `${last} is last, so they fly 3 squares forward.`],
     lazy: () => ['Lazy Susan!', 'The table spins, and every lane is mirrored.'],
     yank: () => ['Tablecloth yank!', `Everyone topples except ${last}, who is last.`],
     thump: () => [`${who} thump${verb} the table!`, `Everyone slides 1 lane toward the ${side(c.d)}.`],
-    cork: () => [`${who} launch${who === 'You' ? '' : 'es'} ${n}!`, '3 squares forward, over everyone’s heads.'],
+    wrap: () => [`${who} wrap${verb} up ${n}!`, 'The next thing to knock them down does nothing.'],
+    horn: () => [`${who} honk${verb} at ${n}!`, 'They jump and turn round.'],
     pepper: () => [`${who} pepper${verb} ${n}!`, 'The sneeze throws them 2 squares back.'],
     switch: () => [`${who} swap${verb} ${n} away!`, 'They trade places with the racer just ahead, or just behind if they lead.'],
     honey: () => [`${who} pour${verb} honey on ${n}!`, 'They miss their next 2 cards.'],
@@ -247,7 +252,6 @@ const scene = await createScene($('view'), {
       : c.k === 'thump' ? `${cause} thump knocks ${n} off the table!`
       : c.k === 'pepper' ? `${n} sneezes right off the back of the table!`
       : c.k === 'cat' ? `The cat knocks ${n} off the table!`
-      : c.k === 'tilt' ? `${n} slides off the table!`
       : ev.edge === 'back' ? `${n} runs off the back of the table!` : `${n} steps off the side of the table!`;
     const lines = {
       trample: [`${by} runs over ${n}!`, 'Down! One more knock and they are out.', 'down'],
@@ -261,7 +265,10 @@ const scene = await createScene($('view'), {
       rise: [`${n} gets back up.`, 'That used up the card, so no other move.', 'down'],
       turn: ev.dir < 0 ? [`${n} is running the WRONG WAY!`, 'Until another dizzy card or their second wind.', 'down'] : [`${n} is running the right way again.`, '', 'good'],
       stuck: [`${n} is stuck in honey!`, ev.left ? `This card is wasted. ${plural(ev.left, 'more card')} until they are free.` : 'This card is wasted, but now they are free.', 'down'],
-      bounce: [`${n} bounces off the jelly!`, '2 squares forward.', 'good'],
+      wrap: [`${n} is wrapped up safely!`, 'The next knock does nothing.', 'good'],
+      popped: [`Pop! The bubble wrap saves ${n}!`, 'It is used up now.', 'good'],
+      encore: ev.card ? sentence(ev.card, race, racers) : ['Nothing to repeat!', 'That racer is gone, or nobody has moved yet.'],
+      baguette: ev.hits?.length ? [`The baguette flattens ${ev.hits.map((i) => NAMES[i]).join(' and ')}!`, '', 'down'] : ['Here comes the baguette!', ''],
       rush: ['Sugar rush!', 'The cards are reshuffled for the last time.', 'good'],
       cat: [`The cat swats ${n}!`, 'The leader goes 2 squares back.', 'down'],
       swap: [`${n} and ${NAMES[ev.j]} trade places!`, '', 'stunt'],
@@ -280,9 +287,10 @@ const scene = await createScene($('view'), {
     const voice = {
       fall: [lineFor(pick(['falla', 'fallb']), ev.i), 2, 2500], finish: [lineFor(`finish${ev.place}`, ev.i), 2, 2500], rush: ['rush', 2],
       end: !['three', 'last'].includes(ev.why) && [ev.why === 'served' ? 'served' : 'nobody', 1, 2600], turn: [lineFor(ev.dir < 0 ? 'back' : 'front', ev.i)], rise: [lineFor('rise', ev.i), 0], recover: [lineFor(racers[ev.i]?.down ? 'rise' : 'front', ev.i)], roll: [lineFor('topple', ev.i)],
-      gravy: race.events[0] === ev && ['gravy', 0], jelly: race.events[0] === ev && ['jelly', 0], tilt: c.k !== 'thump' && ['tilt'], trample: [lineFor('topple', ev.i)], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
-    }[ev.e] ?? (['slip', 'bounce', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'fizzle'].includes(ev.e) ? [ev.e] : null);
-    if (voice) announce(...voice);
+      gravy: race.events[0] === ev && ['gravy', 0], trample: [lineFor('topple', ev.i)], topple: !race.events.some((o) => o.e === 'slip') && [lineFor('topple', ev.i)],
+    }[ev.e] ?? (['slip', 'cork', 'sneeze', 'honey', 'cat', 'swap'].includes(ev.e) ? [lineFor(ev.e, ev.i)] : ['bell', 'lazy', 'yank', 'baguette', 'encore', 'wrap', 'popped', 'horn', 'fizzle'].includes(ev.e) ? [ev.e] : null);
+    if (c.k === 'trade' && ev.e === 'swap') announce('trade');
+    else if (voice) announce(...voice);
   },
 }, cast);
 $('loading').remove();
@@ -440,9 +448,9 @@ socket.on('state', (next) => {
       const can = canMeddle();
       play('bell');
       announce('meddle', 2, 3000);
-      flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, can ? 'Use it now, or save it' : 'The race waits a moment'));
+      flash('title', 2600, 'meddle', h('b', {}, 'MEDDLING TIME!'), h('span', {}, can ? 'Your one chance this race' : 'The race waits a moment'));
       if (can) setTimeout(showTools, 60);
-      caption('The race stops for meddling!', can ? 'First 2 players only.' : 'You have nothing left to use.', 'stunt');
+      caption('The race stops for meddling!', can ? `First ${state.meddling.slots} players only.` : 'You have nothing left to use.', 'stunt');
     }
     render();
     if (partyDue && state.phase === 'payout') {
@@ -643,11 +651,11 @@ function raceView() {
   const running = NAMES.map((_, r) => r).filter((r) => !board[r].out && !board[r].place);
   const waiting = state.queued.map((q) => `${nameOf(q.seat)}: ${q.kind === 'thump' ? 'a thump' : `${GADGETS[q.kind][1].toLowerCase()} on ${NAMES[q.target]}`}`);
   const [icon, name, text] = GADGETS[state.gadget] ?? [];
-  const soon = told.meddleIn ? `Next chance to meddle: in ${plural(told.meddleIn, 'card')}.` : 'No more meddling in this race.';
+  const soon = told.meddleIn ? `The race stops for meddling in ${plural(told.meddleIn, 'card')}.` : 'No more meddling in this race.';
   const banner = stopped
     ? h('div', { className: 'window' }, h('div', { className: 'row' }, h('b', { className: 'grow' }, 'Meddling time!'), h('span', { className: 'clock' })),
       h('div', { className: 'row' }, h('p', {}, live ? `${state.meddling.slots === 1 ? 'Only 1 place' : `${state.meddling.slots} places`} left, first come, first served.` : 'The race goes on in a moment.'),
-      live ? h('button', { className: 'main', onclick: () => send('pass') }, 'Not now, save it') : null))
+      live ? h('button', { className: 'main', onclick: () => send('pass') }, 'Not now') : null))
     : state.gadget || me.thump ? h('p', { className: 'locked' }, `🔒 ${state.phase === 'race' ? soon : 'The last card is being played.'}`) : null;
   const gadget = state.gadget
     ? h('button', { className: `gadget ${aiming ? 'armed' : ''}`, disabled: !live, onclick: () => ((aiming = !aiming), (sure = false), play('coin'), raceView()) }, h('i', {}, icon), h('span', {}, h('small', {}, aiming ? 'Who gets it?' : 'Your gadget, once this race'), h('b', {}, name), h('small', {}, text)), h('strong', {}, aiming ? 'Cancel' : 'Use it'))

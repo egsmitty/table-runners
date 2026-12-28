@@ -26,10 +26,10 @@ for r, n in enumerate(NAMES):
     for k, t in enumerate(FALL[r]): L[f'fall{r}{"ab"[k]}'] = t
     L |= {f'finish{r}1': f'{n} wins the race!', f'finish{r}2': f'{n} comes home second!', f'finish{r}3': f'{n} takes third!',
           f'topple{r}': f'{n} falls flat!', f'rise{r}': f'{n} is back up!', f'back{r}': f'{n} is running the wrong way!', f'front{r}': f'{n} turns around again!',
-          f'slip{r}': f'{n} slips in the gravy!', f'bounce{r}': f'{n} bounces off the jelly!', f'cork{r}': f'{n} has lift-off!', f'sneeze{r}': f'Bless you, {n}!',
+          f'slip{r}': f'{n} slips in the gravy!', f'cork{r}': f'{n} has lift-off!', f'sneeze{r}': f'Bless you, {n}!',
           f'honey{r}': f'{n} is stuck in honey!', f'cat{r}': f'Look out, {n}! The cat!', f'lead{r}': f'{n} takes the lead!', f'swap{r}': f'{n} swaps places!'}
-L |= dict(bell="Dinner bell! Everybody shuffles!", rush="Sugar rush! Every dash goes further!", lazy="Round and round they go!", yank="There goes the tablecloth!", tilt="The table's wobbling!",
-          thump="Somebody has thumped the table!", gravy="Gravy on the table! Watch your step!", jelly="Jelly on the table! How bouncy!", fizzle="Too late! Nothing happens.",
+L |= dict(bell="Dinner bell! Everybody shuffles!", rush="Sugar rush! Every dash goes further!", lazy="Round and round they go!", yank="There goes the tablecloth!",
+          thump="Somebody has thumped the table!", gravy="Gravy on the table! Watch your step!", baguette="Mind the baguette!", encore="Encore! Same again!", trade="First and last trade places!", wrap="Safe and snug in bubble wrap!", popped="Pop! Saved by the bubble wrap!", horn="Good grief, what a racket!", fizzle="Too late! Nothing happens.",
           race1="Good evening, and welcome to a civilised supper.", race2="Race two! A storm is rolling in!", race3="The final race! Midnight disco! And everything pays double!",
           three='Three!', two='Two!', one='One!', go='And they are off!', last5='Only five cards left!', served='Dinner is served! The race is over!', nobody="Nobody left standing! The race is over!",
           sneak='Sneak a card into the deck. Nobody will know.', bet='Place your bets!', yourturn='Your turn to bet!', champion='What a night! We have a winner!', meddle='Meddling time! Who wants to cause trouble?', meddled='Meddling is over! Back to the race!')

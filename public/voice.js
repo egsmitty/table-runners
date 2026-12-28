@@ -1,8 +1,8 @@
 // The announcer: recorded lines (see art/make_voice.py), played one at a time so that nobody is talked over.
 import { audio, muted } from './sound.js';
 
-const perRacer = ['intro', 'falla', 'fallb', 'finish1', 'finish2', 'finish3', 'topple', 'rise', 'back', 'front', 'slip', 'bounce', 'cork', 'sneeze', 'honey', 'cat', 'lead', 'swap'];
-const SHARED = ['bell', 'rush', 'lazy', 'yank', 'tilt', 'thump', 'gravy', 'jelly', 'fizzle', 'race1', 'race2', 'race3', 'three', 'two', 'one', 'go', 'last5', 'served', 'nobody', 'sneak', 'bet', 'yourturn', 'champion', 'meddle', 'meddled'];
+const perRacer = ['intro', 'falla', 'fallb', 'finish1', 'finish2', 'finish3', 'topple', 'rise', 'back', 'front', 'slip', 'cork', 'sneeze', 'honey', 'cat', 'lead', 'swap'];
+const SHARED = ['bell', 'rush', 'lazy', 'yank', 'thump', 'gravy', 'baguette', 'encore', 'trade', 'wrap', 'popped', 'horn', 'fizzle', 'race1', 'race2', 'race3', 'three', 'two', 'one', 'go', 'last5', 'served', 'nobody', 'sneak', 'bet', 'yourturn', 'champion', 'meddle', 'meddled'];
 // `r` is who they are, 0 to 11. 'finish1' for racer 2 is stored as finish21, and 'falla' as fall2a.
 export const lineFor = (what, r) => (/^(finish|fall)/.test(what) ? what.replace(/(.)$/, `${r}$1`) : `${what}${r}`);
 

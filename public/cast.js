@@ -11,15 +11,16 @@ const STYLE = [
   { pace: 23, hop: 0.03, waddle: 0.06, lean: 0.32, spread: 0.35, swing: 1.2 },
   { pace: 17, hop: 0.06, waddle: 0.26, lean: 0.12, spread: 1, swing: 0.6 },
 ];
+// lid: how far the eyelids are turned down. -1.2 is wide open, 0 is half shut, 1.4 is closed.
 const MOOD = {
-  calm: { lid: -0.18, tilt: -0.12, raise: 0, smile: 1, open: 0, pupil: 1 },
-  smug: { lid: 0.22, tilt: 0.15, raise: 0.01, smile: 1.2, open: 0, pupil: 1 },
-  run: { lid: 0, tilt: 0.42, raise: -0.02, smile: 0.7, open: 0, pupil: 0.9 },
-  joy: { lid: -0.3, tilt: -0.3, raise: 0.05, smile: 1, open: 1, pupil: 1.2 },
-  panic: { lid: -0.55, tilt: -0.55, raise: 0.07, smile: 0, open: 1.25, pupil: 0.45 },
-  hurt: { lid: 1.25, tilt: 0.5, raise: -0.02, smile: -0.8, open: 0.35, pupil: 1 },
-  dizzy: { lid: 0.05, tilt: -0.4, raise: 0.03, smile: -0.5, open: 0.3, pupil: 0.6 },
-  sad: { lid: 0.3, tilt: -0.55, raise: 0.02, smile: -1, open: 0, pupil: 1.1 },
+  calm: { lid: -0.85, tilt: -0.12, raise: 0, smile: 1, open: 0, pupil: 1 },
+  smug: { lid: -0.4, tilt: 0.15, raise: 0.01, smile: 1.2, open: 0, pupil: 1 },
+  run: { lid: -0.65, tilt: 0.42, raise: -0.02, smile: 0.7, open: 0, pupil: 0.9 },
+  joy: { lid: -1.0, tilt: -0.3, raise: 0.05, smile: 1, open: 1, pupil: 1.2 },
+  panic: { lid: -1.25, tilt: -0.55, raise: 0.07, smile: 0, open: 1.25, pupil: 0.45 },
+  hurt: { lid: 1.3, tilt: 0.5, raise: -0.02, smile: -0.8, open: 0.35, pupil: 1 },
+  dizzy: { lid: -0.45, tilt: -0.4, raise: 0.03, smile: -0.5, open: 0.3, pupil: 0.6 },
+  sad: { lid: -0.3, tilt: -0.55, raise: 0.02, smile: -1, open: 0, pupil: 1.1 },
 };
 
 export class Spring {
@@ -118,7 +119,7 @@ export class Racer {
     const S = (v, k, d) => new Spring(v, k, d);
     this.s = {
       squash: S(1, 260, 11), leanX: S(0, 120, 12), leanZ: S(0, 120, 9), spread: S(0.4, 130, 11), raise: S(0, 130, 11), extra: S(0, 200, 6), side: S(0, 90, 5),
-      lid: S(0.2, 200, 22), tilt: S(0, 160, 14), brow: S(0, 160, 14), smile: S(1, 160, 14), open: S(0, 240, 15), pupil: S(1, 180, 15), yaw: S(0, 260, 26), pitch: S(0, 260, 26),
+      lid: S(-0.85, 200, 26), tilt: S(0, 160, 14), brow: S(0, 160, 14), smile: S(1, 160, 14), open: S(0, 240, 15), pupil: S(1, 180, 15), yaw: S(0, 260, 26), pitch: S(0, 260, 26),
     };
     this.gaze = new THREE.Vector3(0, 0.5, 5);
     this.mood = 'calm';
@@ -237,7 +238,8 @@ export class Racer {
       this.nextBlink = now + 1200 + Math.random() * 3800;
     }
     const since = now - (this.blink ?? -1e4);
-    const shut = since < 70 ? since / 70 : since < 230 ? 1 - (since - 70) / 160 : 0; // quick down, slower up
+    // Portraits are posed on a clock of their own, so the last blink can lie in the future.
+    const shut = since < 0 ? 0 : since < 70 ? since / 70 : since < 230 ? 1 - (since - 70) / 160 : 0; // quick down, slower up
     s.lid.target = m.lid;
     const lid = THREE.MathUtils.lerp(s.lid.step(dt), 1.45, shut);
     s.tilt.target = m.tilt;
@@ -255,6 +257,7 @@ export class Racer {
     const pupil = Math.max(0.25, s.pupil.step(dt));
     for (const e of this.sides) {
       e.lid.rotation.x = lid;
+      e.pupil.visible = lid < 1.1; // or the glint pokes through a closed lid
       e.brow.rotation.z = e.s * tilt;
       e.brow.position.y = this.browY + raise;
       e.pupil.rotation.set(this.mood === 'dizzy' ? Math.sin(now / 90) * 0.4 : pitch, this.mood === 'dizzy' ? Math.cos(now / 90) * 0.4 * e.s : yaw, 0);

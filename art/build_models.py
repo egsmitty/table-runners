@@ -27,7 +27,7 @@ M = dict(
     green=mat('green', '#46a34a', .5), dark=mat('darkgreen', '#2f7d3a', .55), clay=mat('clay', '#d0703f', .85), soil=mat('soil', '#4a2d20', 1),
     petal=mat('petal', '#ff6fa3', .45), pink=mat('pink', '#ec4f93', .15, coat=1), steel=mat('steel', '#dfe5ea', .16, 1),
     crust=mat('crust', '#a35f28', .9), bread=mat('bread', '#f3cb8a', .95), duck=mat('duck', '#ffd02e', .22, coat=1), duckwing=mat('duckwing', '#ffb91a', .25, coat=1),
-    beak=mat('beak', '#ff7a1a', .25, coat=1), navy=mat('navy', '#22335f', .7), fur=mat('fur', '#7f8296', .95), pale=mat('pale', '#efeaf0', .95),
+    beak=mat('beak', '#ff7a1a', .25, coat=1), lidblue=mat('lidblue', '#1f569b', .5), lidpink=mat('lidpink', '#b92f70', .5), lidduck=mat('lidduck', '#e8980f', .5), navy=mat('navy', '#22335f', .7), fur=mat('fur', '#7f8296', .95), pale=mat('pale', '#efeaf0', .95),
     nose=mat('nose', '#f08a9c', .4), cateye=mat('cateye', '#c9f043', .1, coat=1, glow=.4))
 
 def link(o, parent, m=None, smooth=True):
@@ -95,12 +95,12 @@ def face(body, who, at, gap, size, lid, tilt=0):
         ball(e, 'white', (0, 0, 0), (size, size * 1.1, size * 1.1))
         pu = empty(f'{who}_pupil{n}', e)
         ball(pu, 'ink', (-s * size * .12, -size * .8, 0), (size * .5, size * .36, size * .6))
-        ball(pu, 'white', (-s * size * .12 + size * .18, -size * 1.13, size * .22), size * .15, 12)
+        ball(pu, 'white', (-s * size * .12 + size * .18, -size * 1.1, size * .22), (size * .15, size * .05, size * .15), 12)
         l = empty(f'{who}_lid{n}', e)  # turn about X to blink
         bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=14); o = C.object
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.mesh.bisect(plane_co=(0, 0, 0), plane_no=(0, 0, 1), clear_inner=True); bpy.ops.object.mode_set(mode='OBJECT')
-        o.scale = (size * 1.1, size * 1.2, size * 1.2); link(o, l, lid); l.rotation_euler.x = .3  # more turns it down over the front
+        o.scale = (size * 1.14, size * 1.26, size * 1.26); link(o, l, lid); l.rotation_euler.x = .3  # more turns it down over the front
         b = empty(f'{who}_brow{n}', f, (s * gap, -size * .75, size * 1.7)); b.rotation_euler.y = s * .22
         tube(b, 'ink', [(-size * .85, .012, -.012), (0, -.008, .014), (size * .85, .012, -.012)], size * .17, [.55, 1.15, .55])
     w = size * 1.05; z = -size * 1.75
@@ -139,7 +139,7 @@ def teapot():
         ball(b, 'gold', c, .02, 10)
         for k in range(5):
             t = Vector((-math.sin(a + pi / 2), math.cos(a + pi / 2), 0)); q = c + t * math.cos(k * 1.257) * .034 + Vector((0, 0, math.sin(k * 1.257) * .034)); ball(b, 'cream', q, .019, 10)
-    face(b, w, (0, -.335, .32), .115, .092, 'blue', .06); limbs(r, b, w, .13, (.31, -.12, .2), 'gold')
+    face(b, w, (0, -.335, .32), .115, .092, 'lidblue', .06); limbs(r, b, w, .13, (.31, -.12, .2), 'gold')
 # ---------- Prickly Keith ----------
 def cactus():
     w = 'cactus'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
@@ -189,7 +189,7 @@ def toaster():
             for x in C.selected_objects: x.select_set(False)
             o.select_set(True); C.view_layer.objects.active = o; bpy.ops.object.convert(target='MESH'); o = link(C.object, t, m, False); o.rotation_euler.x = pi / 2; o.location.z = .02
     tube(b, 'ink', [(-.2, .22, .08), (-.24, .36, .02), (-.1, .46, -.05), (-.02, .56, .03)], .017); box(b, 'ink', (-.01, .58, .04), (.08, .07, .06), .015)
-    face(b, w, (0, -.2, .33), .13, .096, 'pink'); limbs(r, b, w, .17, (.37, -.04, .2), 'steel')
+    face(b, w, (0, -.2, .33), .13, .096, 'lidpink'); limbs(r, b, w, .17, (.37, -.04, .2), 'steel')
 # ---------- Admiral Squeak ----------
 def duck():
     w = 'duck'; r = empty(w); b = empty(w + '_body', r, (0, 0, .25))
@@ -203,7 +203,7 @@ def duck():
     k = blob(hat, 'ink', [((0, -.17, -.012), (.15, .1, .014))], .009, 3); k.rotation_euler.x = .12
     ball(hat, 'gold', (0, -.2, .045), (.036, .018, .036), 16); ball(hat, 'gold', (0, -.198, .085), (.016, .012, .022), 12)
     for s in (1, -1): ball(hat, 'gold', (s * .05, -.194, .04), (.03, .012, .013), 12)
-    face(b, w, (0, -.27, .645), .102, .086, 'duck')
+    face(b, w, (0, -.27, .645), .102, .086, 'lidduck')
     f = bpy.data.objects[w + '_face']
     blob(f, 'beak', [((0, -.09, -.125), (.15, .13, .034)), ((0, -.03, -.105), (.1, .1, .05))], .009, 5, .5)
     sm = bpy.data.objects[w + '_smile']; sm.location = (0, -.232, -.128)

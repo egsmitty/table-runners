@@ -206,7 +206,7 @@ def duck():
     face(b, w, (0, -.27, .645), .102, .086, 'lidduck')
     f = bpy.data.objects[w + '_face']
     blob(f, 'beak', [((0, -.09, -.125), (.15, .13, .034)), ((0, -.03, -.105), (.1, .1, .05))], .009, 5, .5)
-    sm = bpy.data.objects[w + '_smile']; sm.location = (0, -.232, -.128)
+    for o in list(bpy.data.objects[w + '_smile'].children): bpy.data.objects.remove(o)  # the beak is mouth enough
     for n in 'LR': q = bpy.data.objects[f'{w}_brow{n}']; q.location.y, q.location.z = -.03, .118
     op = bpy.data.objects[w + '_open']; op.location = (0, -.15, -.185)
     ball(op, 'beak', (0, .02, -.035), (.1, .07, .045), 20)

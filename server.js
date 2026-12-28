@@ -5,7 +5,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import * as rules from './game.js';
-import { BOT_NAMES, choosePlant, chooseSlip, chooseStunt } from './bot.js';
+import { BOT_NAMES, choosePlant, chooseSlip, chooseStunt, hunch } from './bot.js';
 import { introTime, showTime } from './public/shared.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -146,7 +146,7 @@ function schedule(room) {
   later((game.phase === 'bet' ? 1500 + randomInt(1200) : 500) * PACE, () => {
     const view = rules.viewFor(game, seat);
     if (game.phase === 'bet') {
-      const { id, risky } = chooseSlip(view, 40, !p.bot);
+      const { id, risky } = p.bot ? hunch(view) : chooseSlip(view, 40, true);
       rules.bet(game, seat, id, risky);
     } else if (game.phase === 'plant') rules.plant(game, seat, choosePlant(view));
     else rules.ready(game, seat);

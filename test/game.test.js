@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../game.js';
 import { applyEvent, SHOW } from '../public/shared.js';
-import { choosePlant, chooseSlip } from '../bot.js';
+import { choosePlant, chooseSlip, hunch } from '../bot.js';
 
 const stacked = (...cards) => ({ ...g.newRace(cards), deck: [...cards].reverse() });
 const run = (race, n) => { for (let i = 0; i < n; i++) g.flip(race); return race; };
@@ -111,6 +111,19 @@ test('every race draws two different questions, and all four come up', () => {
     topics.forEach((s) => seen.add(s));
   }
   assert.equal(seen.size, 4);
+});
+
+test('a bot always picks a slip it may take, and rarely a risky one', () => {
+  let risky = 0;
+  for (let i = 0; i < 300; i++) {
+    const game = newGame(2);
+    g.plant(game, 0, 0), g.plant(game, 1, 0);
+    const seat = g.turnOf(game);
+    const pick = hunch(g.viewFor(game, seat));
+    assert.equal(g.bet(game, seat, pick.id, pick.risky) ?? null, null);
+    risky += pick.risky;
+  }
+  assert.ok(risky > 5 && risky < 70, `${risky} of 300`);
 });
 
 test('thumping while the deck waits to be shuffled is safe', () => {

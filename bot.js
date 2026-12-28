@@ -64,3 +64,14 @@ export function chooseStunt(view) {
   }
   return null;
 }
+
+// How the bots themselves bet: like somebody who glances at the form guide, has a hunch and seldom takes a risk.
+// chooseSlip plays the race out many times first, which no person can, and won far too often.
+const LUCK = 20; // squares' worth of hunch
+const DARE = 10; // % of bets that are risky
+export function hunch(view) {
+  const open = view.market.filter((s) => view.open.includes(s.id));
+  const like = (s) => (s.side ? 4 : view.form[s.r].steps - 2.5 * view.form[s.r].mishaps - 1.5 * s.tier) + (randomInt(1000) / 1000) * LUCK;
+  const { id } = open.map((s) => [like(s), s]).sort((a, b) => b[0] - a[0])[0][1];
+  return { id, risky: randomInt(100) < DARE };
+}

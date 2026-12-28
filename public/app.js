@@ -32,8 +32,8 @@ const GADGETS = {
 };
 const REACTIONS = ['😂', '😱', '😭', '🎉', '🐈'];
 const SIDES = {
-  smash: ['Smashing evening', '2 or more racers fall off'],
-  clean: ['Early finish', 'Somebody finishes before 2 racers fall off'],
+  smash: ['Smashing evening', 'At least 1 racer falls off'],
+  clean: ['Clean start', 'Somebody finishes before anybody falls off'],
   slip: ['Gravy accident', 'Somebody slips in gravy'],
   dinner: ['Sugar rush', 'The deck runs out and is used again'],
 };

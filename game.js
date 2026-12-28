@@ -29,9 +29,9 @@ const SLIP_PAY = [
 const kicked = (r) => r.racers.filter((x) => x.out).length;
 // Two of these are drawn for each race.
 export const SIDE = {
-  smash: { test: (r) => kicked(r) >= 2, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [8, 0], bold: [12, -2] } },
-  clean: { test: (r) => r.clean, yes: { safe: [5, 0], bold: [8, -3] }, no: { safe: [5, 0], bold: [8, -3] } },
-  slip: { test: (r) => r.slipped, yes: { safe: [8, 0], bold: [12, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
+  smash: { test: (r) => kicked(r) >= 1, yes: { safe: [4, 0], bold: [6, -3] }, no: { safe: [8, 0], bold: [12, -2] } },
+  clean: { test: (r) => r.clean, yes: { safe: [5, 0], bold: [7, -3] }, no: { safe: [5, 0], bold: [9, -3] } },
+  slip: { test: (r) => r.slipped, yes: { safe: [8, 0], bold: [11, -2] }, no: { safe: [4, 0], bold: [6, -3] } },
   dinner: { test: (r) => r.rushed, yes: { safe: [7, 0], bold: [10, -2] }, no: { safe: [5, 0], bold: [7, -3] } },
 };
 
@@ -46,13 +46,15 @@ export function shuffle(list, rnd = randomInt) {
 
 function pantry() {
   const cards = [];
+  // Only a few mishaps, so that about one racer falls off per race.
+  const clumsy = randomInt(RUNNERS);
+  const giddy = randomInt(RUNNERS);
+  const veer = (r) => ({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
   SLOTS.forEach((r) => {
     for (const n of [1, 1, 2, 2, 3, 3]) cards.push({ k: 'go', r, n });
-    cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 }, { k: 'trip', r });
-    if (randomInt(2)) cards.push({ k: 'turn', r });
-    else cards.push({ k: 'veer', r, d: randomInt(2) ? 1 : -1 });
+    cards.push(veer(r), r === clumsy ? { k: 'trip', r } : { k: 'go', r, n: 1 }, r === giddy ? { k: 'turn', r } : randomInt(2) ? veer(r) : { k: 'go', r, n: 2 });
   });
-  const wilds = ['cat', 'cat', 'bell', 'bell', 'gravy', 'gravy', 'rocket', 'rocket', 'baguette', 'baguette', 'encore', 'encore', 'lazy', 'yank', 'trade'].map((k) => ({ k }));
+  const wilds = ['cat', 'cat', 'bell', 'bell', 'gravy', 'gravy', 'rocket', 'rocket', 'baguette', 'encore', 'encore', 'lazy', 'lazy', 'trade', 'trade'].map((k) => ({ k }));
   return { cards: shuffle(cards), wilds: shuffle(wilds) };
 }
 
@@ -73,7 +75,7 @@ function settle(race, i, by, how) {
   const x = race.racers[i];
   if (x.y >= LENGTH) {
     x.place = ++race.placed;
-    if (race.falls < 2) race.clean = true;
+    if (!race.falls) race.clean = true;
     race.events.push({ e: 'finish', i, place: x.place });
   } else if (x.lane < 0 || x.lane >= LANES || x.y < -BACK) {
     x.out = ++race.falls;
@@ -312,9 +314,11 @@ export function flip(race, rnd = randomInt) {
   else if (card.k === 'rocket') leap(race, byDistance(race).at(-1), 3);
   else if (card.k === 'trade') trade(race, byDistance(race).at(-1), byDistance(race)[0]);
   else if (card.k === 'baguette') {
-    // Down the lane of somebody still running, so it never rolls for nothing.
+    // Down the lane of somebody on their feet, if anybody is, so it never rolls for nothing.
     const alive = byDistance(race);
-    const { lane } = race.racers[alive[rnd(alive.length)]];
+    const standing = alive.filter((i) => !race.racers[i].down);
+    const aim = standing.length ? standing : alive;
+    const { lane } = race.racers[aim[rnd(aim.length)]];
     flatten(race, alive.filter((i) => race.racers[i].lane === lane), { e: 'baguette', lane });
   }
   else if (card.k === 'lazy') {

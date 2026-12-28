@@ -107,10 +107,11 @@ export async function createScene(canvas, hooks, cast) {
 
   // 2 is everything, 1 is lighter, 0 is for tired phones.
   let quality = matchMedia('(pointer: coarse)').matches ? 1 : 2;
+  let tv = null; // in TV mode: how much of the picture is behind the panel on the right
   function applyQuality() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio, [1, 1.5, 2][quality]);
+    const ratio = Math.min(devicePixelRatio, tv === null ? [1, 1.5, 2][quality] : [900, 1080, 1440][quality] / h); // a 4K TV is more than most laptops can fill
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio);
@@ -123,6 +124,9 @@ export async function createScene(canvas, hooks, cast) {
       room.sun.shadow.map = null;
     }
     camera.aspect = w / h;
+    if (tv) camera.setViewOffset(w, h, (w * tv) / 2, h * 0.06, w, h); // the middle of what is left, above the commentary
+    else if (tv === 0) camera.setViewOffset(w, h, -w * 0.13, -h * 0.13, w * 1.26, h * 1.26); // the lobby's narrow strip: a step back, so that all four fit
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     fx.setScale((h * ratio) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
   }
@@ -171,7 +175,7 @@ export async function createScene(canvas, hooks, cast) {
   let focus = null;
   let shake = 0;
   const cam = { eye: new THREE.Vector3(3, 4, -12), look: new THREE.Vector3(0, 0.5, 0), fov: 40, kick: 0 };
-  const tall = () => clamp(1.3 / camera.aspect, 0.9, 2.2);
+  const tall = () => clamp(1.3 / (camera.aspect * (1 - (tv ?? 0))), 0.9, 2.2);
   // `star` is the racer this shot is about: anyone standing in the way is hidden until it is over.
   // `low` shots look along the table from the finish, right through the cakes, so those go too.
   let zoomed = false; // the zoom button: the whole table, and no close-ups
@@ -377,7 +381,7 @@ export async function createScene(canvas, hooks, cast) {
         tag.material.map = signFor(text, x.out ? '#c0271a' : x.down ? '#c46a00' : x.stuck ? '#a86f00' : x.nap ? '#3a62b5' : '#7a3cc2');
         tag.material.needsUpdate = true;
       }
-      const size = (canvas.clientWidth < 600 ? 25 : 36) / canvas.clientHeight * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // in pixels, whatever the screen
+      const size = (tv !== null ? canvas.clientHeight / 26 : canvas.clientWidth < 600 ? 25 : 36) / canvas.clientHeight * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // in pixels, whatever the screen
       tag.scale.set(size * (512 / 112), size, 1);
       tag.position.copy(r.root.position).setY(r.root.position.y + (x.down && !x.out ? 1.25 : r.bubble ? 1.85 : 1.6));
     });
@@ -1606,6 +1610,11 @@ export async function createScene(canvas, hooks, cast) {
     showcase,
     get canReplay() {
       return highlights().length > 0;
+    },
+    asTv(part) {
+      if (tv === part) return;
+      tv = part;
+      applyQuality();
     },
     zoom() {
       zoomed = !zoomed;

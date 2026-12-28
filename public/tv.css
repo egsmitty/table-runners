@@ -1,0 +1,86 @@
+/* TV mode: html.tv is the big screen, html.pad is a phone that only holds the controls. */
+
+/* ---------- The TV. Everything is measured in rem, and a rem grows with the screen. ---------- */
+html.tv { font-size: min(2.4vh, 1.35vw); --side: 30vw; }
+html.tv body { display: block; }
+html.tv #stage { position: fixed; inset: 0; }
+html.tv #panel, html.tv[class] body #panel { position: fixed; inset: 1.1rem 1.1rem 1.1rem auto; width: calc(var(--side) - 1.1rem); max-height: none; border: .2rem solid var(--brick); border-radius: 1rem; padding: .8rem; gap: .55rem; font-size: 1.1rem; box-shadow: 0 .4rem 1.6rem #0008; background-color: #fbf3e2f5; scrollbar-width: none; }
+html.tv #panel p { line-height: 1.25; }
+html.tv #panel h2 { font-size: 1.5rem; } html.tv #panel h3 { font-size: 1.2rem; }
+html.tv #panel small, html.tv #panel .stats, html.tv #panel .soft { font-size: 1rem !important; }
+html.tv #panel .clock { font-size: 1.9rem; border-radius: .6rem; padding: .3rem .6rem; } html.tv .clock::before { font-size: 1.3rem; }
+html.tv #panel button { min-height: 2.6rem; padding: .4rem .9rem; border-radius: .5rem; }
+html.tv #panel .main { font-size: 1.3rem; }
+
+html.tv #bar { right: var(--side); padding: 1rem 1.1rem; gap: .5rem; font-size: 1.3rem; }
+html.tv #race-label { padding: .35rem .9rem; border-radius: 2rem; }
+html.tv .round { width: 2.4rem; height: 2.4rem; min-height: 0; font-size: 1.1rem; } html.tv #bar .round, html.tv #zoom { opacity: .6; } html.tv #bar .round:hover, html.tv #zoom:hover { opacity: 1; }
+html.tv #zoom { top: 4.2rem; right: calc(var(--side) + 1.1rem); }
+html.tv #title, html.tv #count, html.tv #nameplate { right: var(--side); }
+html.tv #floaters { pointer-events: none; position: absolute; inset: 0 var(--side) 9rem 0; } html.tv #floaters span { font-size: 3.6rem; } html.tv #floaters small { font-size: 1.3rem; }
+html.tv #title b { font-size: 5rem !important; } html.tv #title span { font-size: 1.6rem !important; } html.tv[class] #title .out b { font-size: 6rem !important; }
+html.tv #count div { font-size: 14rem; } html.tv #nameplate b { font-size: 3.4rem; } html.tv #nameplate span { font-size: 1.6rem; } html.tv #nameplate div { bottom: 11rem; }
+html.tv #pops span { font-size: 2.6rem; }
+html.tv #replay { top: 4.4rem; left: 1.1rem; font-size: 1.6rem; padding: .4rem 1rem; }
+html.tv #hear { position: absolute; z-index: 3; left: 1.1rem; top: 7.6rem; font-size: 1.4rem; font-weight: bold; background: var(--gold); border-radius: .6rem; padding: .5rem 1.1rem; }
+html.tv #play { left: 1.1rem; right: calc(var(--side) + 1.1rem); bottom: 1.1rem; gap: 1rem; padding: 0; height: auto; background: none; }
+html.tv #card .playing { width: 10.5rem; height: auto; font-size: 1rem; border-radius: .9rem; } html.tv #card em { font-size: 1.05rem; } html.tv #card .playing > b { font-size: 1.45rem; } html.tv #card .text { font-size: 1.05rem; }
+html.tv #card img, html.tv #card .glyph { width: 5.4rem; height: 5.4rem; font-size: 3rem; }
+html.tv #call { max-width: none; padding: .7rem 1.2rem; border-radius: .9rem; border-left-width: .6rem; } html.tv #call b { font-size: 2.2rem; } html.tv #call span { font-size: 1.4rem; }
+html.tv #offline { font-size: 1.4rem; }
+html.tv dialog { width: min(48rem, 94vw); }
+
+/* Before the game: the code takes most of the screen, the racers wait beside it. */
+html.tv body[data-phase="lobby"] { --side: 72vw; } html.tv body[data-phase="lobby"] #stage { right: 72vw; } html.tv body[data-phase="lobby"] #bar { right: 0; gap: .25rem; padding: .8rem .6rem; } html.tv body[data-phase="lobby"] #race-label { display: none; } html.tv body[data-phase="lobby"] #zoom { display: none; }
+html.tv body[data-phase="lobby"] #floaters { right: 0; } html.tv body[data-phase="lobby"] #hear { left: .6rem; right: .6rem; }
+html.tv body[data-phase="lobby"] #panel { flex-direction: row; align-items: center; gap: 1.8rem; padding: 1.4rem 1.8rem; }
+.tv-scan { text-align: center; } .tv-scan img { display: block; width: min(31vw, 70vh); border: .3rem solid var(--ink); border-radius: 1rem; } .tv-scan p { font: bold 1.45rem Georgia, serif; margin: .8rem 0 0 !important; }
+.tv-join { flex: 1 !important; min-width: 0; display: grid; gap: .7rem; } .tv-join p { margin: 0; font-size: 1.35rem; } .tv-join .soft { font-size: 1.15rem !important; }
+.tv-join .row button:first-child { white-space: nowrap; } .tv-join h1 { font-size: 3rem; } .tv-join .code { font-size: 5rem; line-height: 1; letter-spacing: .12em; } .tv-url { overflow-wrap: anywhere; }
+.tv-seats { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.tv-seats li { display: flex; align-items: center; min-height: 3.1rem; border: .15rem solid var(--teal); background: #fff; border-radius: .6rem; padding: 0 .3rem 0 .8rem; font-size: 1.25rem; min-width: 0; } .tv-seats b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-seats .empty { border: .15rem dashed var(--line); background: none; color: var(--soft); font-size: 1.15rem; } .tv-seats .empty b { font-weight: normal; } .tv-seats button { border: 0; background: none; font-size: 1rem; }
+.tv-seats .fresh { animation: arrive .6s cubic-bezier(.2, 1.9, .4, 1); } @keyframes arrive { from { transform: scale(.3) rotate(-6deg); opacity: 0; } }
+
+/* While they run: racers under each other, then everybody's money. */
+html.tv #board { grid-template-columns: 1fr; gap: .35rem; margin: 0; } html.tv #board li { grid-template-columns: 1.9rem 2.7rem minmax(0, 1fr); align-items: center; justify-items: start; gap: 0 .5rem; padding: .1rem .5rem; border-width: .15rem; border-radius: .6rem; text-align: left; }
+html.tv #board .spot { position: static; width: 1.9rem; height: 1.9rem; font-size: 1.2rem; } html.tv #board img { width: 2.7rem; height: 2.7rem; } html.tv #board li > span { display: flex; align-items: baseline; gap: .6rem; } html.tv #board li > span b { display: block; flex: 1; font-size: 1.25rem; } html.tv #board small { font-size: 1.05rem !important; white-space: nowrap; }
+html.tv .deck b { font-size: 1.4rem; } html.tv progress { height: .5rem; } html.tv .window { padding: .5rem .8rem; border-radius: .7rem; gap: .2rem; } html.tv .window b { font-size: 1.45rem; white-space: nowrap; }
+.tv-people { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.tv-people li { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1fr); gap: .5rem; align-items: center; background: #fff; border: .1rem solid var(--line); border-radius: .5rem; padding: .15rem .3rem .15rem .6rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tv-people li > div:first-child > b { display: block; font-size: 1.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tv-people .coins { white-space: nowrap; font-size: 1.15rem; } .mark { color: #24733a; }
+.chips { display: grid; gap: .15rem; } .chip { display: flex; align-items: center; gap: .3rem; font-size: 1rem; background: color-mix(in srgb, var(--c) 14%, white); border-radius: .4rem; padding: 0 .4rem 0 .15rem; min-width: 0; } .chip img, .chip i { width: 1.5rem; height: 1.5rem; font-style: normal; text-align: center; } .chip .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.tv #panel .chip small { display: inline; color: var(--soft); font-size: .9rem !important; }
+/* Five or six players: everything a little closer together. */
+html.tv #panel.crowd { gap: .4rem; } html.tv .crowd #board { gap: .25rem; } html.tv .crowd #board img { width: 2.1rem; height: 2.1rem; } html.tv .crowd #board .spot { width: 1.7rem; height: 1.7rem; }
+html.tv .crowd h3 { display: none; } .crowd .tv-people { gap: .2rem; } .crowd .tv-people li { padding-block: .05rem; } .crowd .tv-people li > div:first-child > b { font-size: 1.1rem; line-height: 1.15; } .crowd .tv-people .coins { font-size: 1.05rem; } .crowd .chips { gap: .1rem; } .crowd .chip { line-height: 1.15; } .crowd .chip img, .crowd .chip i { width: 1.3rem; height: 1.3rem; }
+html.tv[class] #panel.crowd .window .clock { font-size: 1.5rem; } html.tv #panel.crowd .window { padding-block: .3rem; }
+html.tv .crowd .tv-purses.long { gap: .2rem; } html.tv .crowd .tv-lineup { gap: .25rem; } html.tv .crowd .tv-lineup img { width: 2.8rem; height: 2.8rem; }
+html.tv .away { opacity: .55; }
+
+/* Between races. */
+.tv-purses { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; } .tv-purses li { display: flex; gap: .4rem; align-items: center; background: #fff; border: .15rem solid var(--line); border-radius: .5rem; padding: .15rem .6rem; font-size: 1.15rem; min-width: 0; } .tv-purses.long { grid-template-columns: 1fr; } .tv-purses:not(.long) li { padding: .15rem .4rem; font-size: 1.05rem; gap: .2rem; } .tv-purses b { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tv-purses .coins { font-weight: bold; } .tv-purses .done { background: #ddf5dd; } .tv-purses .now { border-color: var(--brick); background: #fdeadf; }
+.tv-lineup, .tv-sides { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; } .tv-lineup li { display: flex; align-items: center; gap: .6rem; background: #fff; border-left: .4rem solid var(--c); border-radius: .5rem; padding: .15rem .6rem .15rem .4rem; line-height: 1.25; } .tv-lineup img { width: 3.4rem; height: 3.4rem; } .tv-lineup b { font-size: 1.2rem; } .tv-lineup .stats { gap: 0 .6rem; flex-wrap: nowrap; white-space: nowrap; } .tv-lineup .row { gap: .4rem; }
+.backers { display: block; font-size: 1.05rem; font-weight: bold; color: var(--teal); white-space: pre-wrap; }
+.tv-sides li { background: #fff; border: .1rem solid var(--line); border-radius: .5rem; padding: .2rem .6rem; line-height: 1.25; } .tv-sides small { display: block; color: var(--soft); }
+html.tv .stakes, html.tv .secret { padding: .3rem .7rem; border-radius: .5rem; }
+html.tv .order { gap: .35rem; margin: 0; } html.tv .order li { padding: .1rem .3rem; gap: .25rem; border-radius: .6rem; overflow: hidden; white-space: nowrap; font-size: 1rem; } html.tv .order img { width: 2.2rem; height: 2.2rem; } html.tv .order .spot { font-size: 1rem; } html.tv #panel .order small { font-size: .95rem !important; }
+html.tv body[data-phase="final"] #panel { top: auto; gap: .9rem; } html.tv body[data-phase="final"] h1 { font-size: 2.7rem; } html.tv body[data-phase="final"] table { font-size: 1.15rem; } html.tv body[data-phase="final"] td { white-space: nowrap; } html.tv body[data-phase="final"] .secret { font-size: 1.25rem; }
+
+/* ---------- A phone as the controller: no picture, all buttons. ---------- */
+html.pad body, html.pad body[data-phase] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) !important; }
+html.pad #stage { min-height: 0; } html.pad #bar { position: static; }
+html.pad #view, html.pad #zoom, html.pad #title, html.pad #count, html.pad #nameplate, html.pad #pops, html.pad #replay, html.pad #floaters, html.pad #voice, html.pad #mute, html.pad .invite { display: none; }
+html.pad body #panel { max-height: none; border-left: 0; border-top: 5px solid var(--brick); padding: 14px max(14px, calc(50vw - 320px)) calc(14px + env(safe-area-inset-bottom)); }
+html.pad .foot { bottom: calc(-14px - env(safe-area-inset-bottom)); }
+html.pad #play { display: none; } html.pad body[data-phase="race"] #play { position: static; display: flex; height: auto; min-height: 92px; padding: 0 max(12px, calc(50vw - 320px)) 10px; background: none; align-items: stretch; }
+html.pad body[data-phase="lobby"] .story { display: grid; }
+html.pad #call { flex: 1; max-width: none; }
+html.pad .reacts button { font-size: 1.7rem; min-height: 54px; } html.pad .reacts button:active { background: var(--gold); transform: scale(1.15); }
+html.pad .live-now { order: -1; gap: 12px; } html.pad .live-now .gadget { min-height: 84px; } html.pad .live-now .thump { min-height: 66px; font-size: 1.1rem; } html.pad .live-now .targets button { min-height: 100px; }
+html.pad .live-now .window .main { min-height: 52px; }
+.on-tv { text-align: center; padding: 30px 10px; } .on-tv i { font-style: normal; font-size: 4rem; }
+#tv-gone { position: fixed; inset: 0 0 auto; z-index: 6; padding: calc(12px + env(safe-area-inset-top)) 14px 14px; background: var(--gold); box-shadow: 0 6px 20px #0006; text-align: center; font-weight: bold; } #tv-gone p { margin: 0 0 10px; }
+
+/* The offer on the home screen: a phone makes a poor TV. */
+.as-tv { display: none; } @media (min-width: 900px) and (min-height: 501px) { .as-tv { display: grid; gap: 2px; text-align: left; } } .as-tv small { color: var(--soft); }

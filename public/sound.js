@@ -1,7 +1,9 @@
 // Small synthesized sounds, so there is nothing to download.
 let ctx = null;
 let off = localStorage.getItem('muted') === '1';
-export const muted = () => off;
+let quiet = false; // for as long as this page lasts, and without touching the setting
+export const silence = () => (quiet = true);
+export const muted = () => off || quiet;
 export const audio = () => ctx;
 export function toggleMute() {
   off = !off;
@@ -11,6 +13,7 @@ export function toggleMute() {
 // Browsers only allow sound after a real tap, click or key, and phones count the release, not the press.
 for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
   addEventListener(type, () => {
+    if (quiet) return;
     ctx ??= new AudioContext();
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }, { capture: true, passive: true });
@@ -97,5 +100,5 @@ const sounds = {
   coin: () => (tone(980, 980, 80, { gain: 0.08 }), tone(1310, 1310, 220, { delay: 80, gain: 0.08 })),
 };
 export function play(name) {
-  if (ctx && !off) sounds[name]?.();
+  if (ctx && !muted()) sounds[name]?.();
 }

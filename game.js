@@ -555,7 +555,7 @@ export function formGuide(deck) {
 }
 
 export function viewFor(game, seat, ctx = {}) {
-  const me = game.players[seat];
+  const me = game.players[seat] ?? {}; // nobody, when it is for a TV
   const playing = game.phase !== 'lobby';
   const { race } = game;
   const order = playing && ranking(race);
@@ -572,4 +572,10 @@ export function viewFor(game, seat, ctx = {}) {
       race: { racers: race.racers, gravy: race.gravy, seq: race.seq, card: race.card, events: race.events, lap: race.cardLap, left: race.deck?.length ?? 0, total: race.all.length, skipped: race.skipped, over: race.over, served: race.served, meddleIn: Math.max(MEDDLE_AT - race.flips, 0) },
     }),
   };
+}
+
+// For a TV that everybody looks at: what all players may know, and nothing that belongs to one of them.
+export function spectatorView(game, ctx) {
+  const { hand, planted, gadget, open, ...shared } = viewFor(game, -1, ctx);
+  return shared;
 }

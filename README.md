@@ -22,6 +22,18 @@ seats on one computer, use private windows. The rules are behind the `?` button.
 If somebody disappears for 90 seconds, a bot plays for them until they are back. Somebody who is there but
 takes longer than 3 minutes (`TURN_MS`) gets that one choice made for them.
 
+## TV mode
+
+Optional. On a laptop or TV, choose **Use this screen as the TV** on the first page. That screen takes no seat: it shows a big
+QR code, and then the race, the commentary, everybody's bets and coins. Everyone plays on their own phone,
+which is quiet and shows only the controls. The TV and the first person to join can both start the game.
+
+- The TV gets `spectatorView()` from `game.js`, so no hand, sneaked card or gadget is ever sent to it.
+- Phones never load the 3D. `public/flat.js` tells them the story of the race with the timing of `scene.js`, a moment behind the TV.
+- After a refresh the TV carries on (click once for sound), and the race waits for it. If it stays away, the phones offer to show
+  the race themselves; if it returns, it takes over again. The ✕ on the TV ends TV mode for good.
+- `public/tv.js` and `public/tv.css` are the big screen, `public/stage.js` picks between 3D and no 3D.
+
 ## The evening
 
 Three races: a civilised supper, a thunderstorm and a midnight disco. Each has more wild cards and the last
@@ -33,7 +45,7 @@ moment when the race stops for meddling. The second time through the deck is a s
 
 - `game.js`: the rules. Only `viewFor()` output is ever sent to a player, so cards stay secret.
 - `bot.js`: bots, which decide from the same view a player gets.
-- `server.js`: Express + Socket.IO. Tables, hosting, reconnecting, race timing.
+- `server.js`: Express + Socket.IO. Tables, hosting, reconnecting, race timing, the TV.
 - `public/shared.js`: track size and how long every animation takes. Server and page both use it, so change
   timings only there.
 - `public/scene.js`: the director. Cameras, props, and an `act` for every event the rules can produce.
